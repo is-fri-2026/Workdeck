@@ -6,8 +6,8 @@ Workdeck is a SaaS platform for service companies to manage customers, locations
 
 | **Name** | **GitHub** | **Main responsibilities** |
 | --- | --- | --- |
-| Esad Tabakovic | @TODO | Web app |
-| Amil Tabakovic | @TODO | Mobile app |
+| Esad Tabakovic | @EssConcept | Web app |
+| Amil Tabakovic | @amil-tabakovic | Mobile app |
 
 ## Stack
 
