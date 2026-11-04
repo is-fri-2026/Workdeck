@@ -17,7 +17,7 @@ Workdeck is a SaaS platform for service companies to manage customers, locations
 | Web front end | Next.js, TypeScript, Tailwind CSS, shadcn/ui |
 | Database | Supabase |
 | Mobile | React Native, Expo |
-| Cloud | |
+| Cloud | // |
 | LLM provider | |
 
 ## User roles
