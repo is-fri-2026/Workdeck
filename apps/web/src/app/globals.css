@@ -1,0 +1,149 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/*
+ * Design.md defines no dark palette. The variant stays so the dark: classes in
+ * shadcn components only apply under a .dark class, which is never set.
+ */
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Workdeck design tokens. Every value comes from docs/Design.md section 2.
+ * Change Design.md first, then this file and the mobile copy (docs/Tech.md 5.3).
+ */
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-inter), system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", sans-serif;
+  --font-heading: var(--font-inter), system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* shadcn/ui slots, mapped to section 2.1 */
+:root {
+  --background: #f8fafc; /* Main background */
+  --foreground: #0f172a; /* Text primary */
+  --card: #ffffff; /* Surface */
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #2563eb; /* Brand blue */
+  --primary-foreground: #ffffff;
+  --secondary: #f1f5f9; /* Muted surface */
+  --secondary-foreground: #0f172a;
+  --muted: #f1f5f9;
+  --muted-foreground: #475569; /* Text secondary */
+  --accent: #f1f5f9;
+  --accent-foreground: #0f172a;
+  --destructive: #dc2626; /* Urgent foreground, section 2.3 */
+  --border: #e2e8f0; /* Border subtle */
+  --input: #cbd5e1; /* Border strong */
+  --ring: #2563eb; /* Focus outline: brand blue */
+  --radius: 0.5rem; /* 8 px for inputs and buttons, section 4.1 */
+  --sidebar: #ffffff;
+  --sidebar-foreground: #0f172a;
+  --sidebar-primary: #2563eb;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f1f5f9;
+  --sidebar-accent-foreground: #0f172a;
+  --sidebar-border: #e2e8f0;
+  --sidebar-ring: #2563eb;
+}
+
+@theme {
+  /* 2.1 Brand and neutral tokens without a shadcn slot */
+  --color-brand-hover: #1d4ed8;
+  --color-brand-tint: #eff6ff;
+  --color-navy: #0f172a;
+  --color-subtle-foreground: #94a3b8; /* Text muted */
+
+  /* 2.2 Work-order status */
+  --color-status-new: #f1f5f9;
+  --color-status-new-foreground: #475569;
+  --color-status-waiting: #fffbeb;
+  --color-status-waiting-foreground: #d97706;
+  --color-status-scheduled: #eef2ff;
+  --color-status-scheduled-foreground: #4f46e5;
+  --color-status-in-progress: #eff6ff;
+  --color-status-in-progress-foreground: #2563eb;
+  --color-status-completed: #ecfdf5;
+  --color-status-completed-foreground: #059669;
+  --color-status-cancelled: #fff1f2;
+  --color-status-cancelled-foreground: #e11d48;
+
+  /* 2.3 Priority */
+  --color-priority-urgent: #fef2f2;
+  --color-priority-urgent-foreground: #dc2626;
+  --color-priority-high: #fff7ed;
+  --color-priority-high-foreground: #ea580c;
+  --color-priority-normal: #f0f9ff;
+  --color-priority-normal-foreground: #0284c7;
+  --color-priority-low: #f8fafc;
+  --color-priority-low-foreground: #64748b;
+
+  /* 2.4 Schedule category */
+  --color-category-service: #e0f2fe;
+  --color-category-service-foreground: #0369a1;
+  --color-category-installation: #dcfce7;
+  --color-category-installation-foreground: #15803d;
+  --color-category-breakdown: #fee2e2;
+  --color-category-breakdown-foreground: #b91c1c;
+  --color-category-inspection: #f3e8ff;
+  --color-category-inspection-foreground: #7e22ce;
+  --color-category-administration: #f1f5f9;
+  --color-category-administration-foreground: #475569;
+  --color-category-break: #fef3c7;
+  --color-category-break-foreground: #92400e;
+
+  /* 2.5 Technician availability */
+  --color-availability-on-site: #10b981;
+  --color-availability-available: #3b82f6;
+  --color-availability-on-break: #f59e0b;
+  --color-availability-absent: #ef4444;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  html {
+    @apply font-sans;
+  }
+}

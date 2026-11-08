@@ -1,0 +1,512 @@
+# Workdeck: Technical Design
+
+| | |
+| --- | --- |
+| **Status** | Ready for build step 1. Items to confirm during the build are in section 15. |
+| **Date** | 2026-11-07 |
+| **Based on** | `docs/PRD.md` and `docs/DB.md` dated 2026-11-07, plus the decisions in section 15.1 |
+| **Versions and terms checked** | 2026-11-07. Sources are in section 15.3. |
+
+This document defines the tech stack and how Workdeck is built. Other documents own the rest:
+
+| Topic | Source |
+| --- | --- |
+| Features, rules, and scope | `docs/PRD.md` |
+| Tables, access rules, SQL, and function contracts | `docs/DB.md` |
+| Visual design | `docs/Design.md` |
+| Working rules and verification | `Claude.md` |
+
+## 1. Overview
+
+Workdeck has two applications on one Supabase backend. The system administrator and managers use the web app, and technicians use the Android app.
+
+```mermaid
+flowchart LR
+  web["Web app (Next.js on Vercel)<br/>Administrator and managers"]
+  mobile["Android app (Expo APK)<br/>Technicians"]
+
+  subgraph supabase["Supabase"]
+    db[("PostgreSQL<br/>RLS and functions")]
+    auth["Auth"]
+    storage["Storage"]
+    realtime["Realtime Broadcast"]
+    edge["Edge Functions"]
+  end
+
+  ors["openrouteservice"]
+  tiles["OpenFreeMap tiles"]
+  gmaps["Google Maps"]
+  push["Expo Push and FCM"]
+
+  web --> supabase
+  mobile --> supabase
+  edge --> ors
+  edge --> push
+  push --> mobile
+  mobile --> tiles
+  mobile -->|"URL link"| gmaps
+```
+
+Three rules shape the implementation:
+
+1. **Reads go through RLS.** Both apps read tables with the signed-in user's token.
+2. **Writes go through the backend.** Clients have `SELECT` only, so every write calls a database function or an Edge Function (`docs/DB.md` section 1).
+3. **Apps never decide a business rule.** An app can hide a button, but the database function makes the decision and returns a stable error code.
+
+## 2. Tech stack
+
+Version lines are the current releases on the date above. For Expo-managed packages, `npx expo install` chooses the exact version.
+
+**A library that is not listed here must be added to this document before it is used.** Packages installed by the scaffolds, and required peers of listed libraries, do not need their own row.
+
+### 2.1 Shared
+
+| Area | Choice | Version | Used for |
+| --- | --- | --- | --- |
+| Runtime | Node.js | 24 (24.3 or later) | Local tools and builds |
+| Workspace | pnpm workspaces | 12.x | Monorepo with one lockfile |
+| Language | TypeScript | 6.0.3, pinned | Both apps and scripts |
+| Database client | `@supabase/supabase-js` | 2.119 (DB.md needs 2.102 or later) | Reads, RPC, Auth, Storage, Realtime |
+| Forms | React Hook Form, Zod | 7.x, 4.x | Form state and input validation |
+| Dates | `date-fns`, `@date-fns/tz` | 4.x, 1.5 | Formatting and `Europe/Ljubljana` math |
+| Scripts | `tsx` | 4.x | `scripts/*.ts` |
+| Unit tests | Vitest | 5.x | Rare pure-function tests only (section 14) |
+
+TypeScript is pinned because the npm `latest` version (7.0.2) is outside the range of `typescript-eslint` 8.72, which requires a version below 6.1.0. Using 7.x would break `pnpm lint`.
+
+### 2.2 Web
+
+| Area | Choice | Version | Used for |
+| --- | --- | --- | --- |
+| Framework | Next.js App Router | 16.4.5 or later | Web app. 16.4.5 is the security release of 2026-11-03. |
+| Supabase on the server | `@supabase/ssr` | 0.12 | Cookie sessions |
+| Styling | Tailwind CSS | 4.x | Design tokens and layout |
+| Components | shadcn/ui | CLI 4.x | Shared UI components |
+| Icons | `lucide-react` | 1.x | Outline icons (`docs/Design.md` section 6.1) |
+| Calendar | `react-big-calendar` | 1.20 | Manager calendar |
+| Font | Inter through `next/font` | | With the `latin` and `latin-ext` subsets |
+| Lint | ESLint with `eslint-config-next` | 16.4 | `pnpm lint` |
+
+The web app has no chart library, because MGR-1 to MGR-3 show plain values.
+
+### 2.3 Mobile
+
+| Area | Choice | Version | Used for |
+| --- | --- | --- | --- |
+| Framework | Expo SDK | 58 (React Native 0.88, React 19.3.0) | Android app |
+| Development build | `expo-dev-client` | Expo-managed | Needed by the `development` EAS profile (section 13.2) |
+| Navigation | Expo Router | 58 | File-based routes |
+| Components | React Native Reusables | CLI 0.7 | Shared UI components |
+| Styling | NativeWind with Tailwind CSS 3 | 4.2.7 | Design tokens. Stable NativeWind requires Tailwind 3. |
+| Server state | `@tanstack/react-query` | 5.x | Loading, caching, and refreshing |
+| Connection | `@react-native-community/netinfo` | 12.x | Offline message (TEC-15) |
+| Session storage | `expo-secure-store`, AsyncStorage, `aes-js`, `react-native-get-random-values` | Expo-managed | Encrypted session |
+| URL support | `react-native-url-polyfill` | Latest | Required by the Supabase React Native setup |
+| Map | `@maplibre/maplibre-react-native` | 11.x | In-app map and route |
+| Location | `expo-location` | Expo-managed | Route origin, foreground only |
+| Photos | `expo-image-picker`, `expo-image-manipulator`, `expo-file-system` | Expo-managed | Capture, resize, and read for upload |
+| Signature | `react-native-signature-canvas`, `react-native-webview`, `base64-arraybuffer` | 5.x, 14.x, latest | Signature capture and upload |
+| Chart | `react-native-gifted-charts`, `react-native-svg`, `expo-linear-gradient` | 1.4, 15.x, Expo-managed | Weekly chart (TEC-13) |
+| Push | `expo-notifications` | Expo-managed | Tokens, receiving, and tapping |
+| Time zones | FormatJS polyfills | Latest | Needed by `@date-fns/tz` on Hermes (section 11) |
+| Icons | `lucide-react-native` | 1.x | Outline icons |
+| Font | Inter through `@expo-google-fonts/inter` | Latest | Interface font |
+| Lint | ESLint with `eslint-config-expo` | 58 | `pnpm lint` |
+
+### 2.4 Backend and services
+
+| Area | Choice | Plan | Used for |
+| --- | --- | --- | --- |
+| Backend | Supabase with PostgreSQL 17 | Free | Database, Auth, Storage, Realtime, Vault |
+| Server functions | Supabase Edge Functions with `npm:@supabase/server@1` | Free | Privileged actions and provider calls |
+| Backend tooling | Supabase MCP | | Migrations, types, advisors, deployment |
+| Data export | Supabase CLI | | Backups only (section 12.1) |
+| Web hosting | Vercel | Hobby | Web app |
+| Mobile builds | EAS Build | Free | APK with an install link |
+| Push | Expo Push with FCM V1 | Free | Android notifications |
+| Map tiles | OpenFreeMap | Free, no key | Map display |
+| Geocoding and routes | openrouteservice on `api.heigit.org` | Standard (free) | Coordinates and routes |
+| Driving | Google Maps URLs | No key | Route opened outside the app |
+
+### 2.5 Deliberately not used
+
+| Not used | Reason |
+| --- | --- |
+| Turborepo | Two apps do not need task caching (T-1) |
+| `packages/` | Each app keeps its own copies (T-2, section 5.3) |
+| Local Supabase stack | The team uses one hosted project (T-8) |
+| Cache Components, `use cache`, `unstable_cache` | Pages hold per-company data, and the November 2026 Next.js advisories include cross-tenant cache disclosures |
+| EAS Update | Delivery is an APK (PRD section 12.1) |
+| Error tracking service | Vercel and Supabase logs are enough for a demo |
+
+## 3. Why this stack
+
+- **One set of rules for two apps.** Status logic lives in PostgreSQL functions, so web and mobile cannot disagree about PRD section 6.4.
+- **Company isolation is enforced by the database.** RLS holds even for direct API calls (AC-1), so a bug in an app cannot show another company's data.
+- **No separate server to run.** Supabase covers the database, sign-in, files, live updates, and server functions. That suits a team of two.
+- **One language and one UI model.** TypeScript and React run on both sides, so each developer can read the other's code and review it.
+- **A consistent interface with little effort.** shadcn/ui and React Native Reusables work the same way, and both use the tokens from `docs/Design.md`.
+- **Android delivery without a store.** EAS builds an APK and gives an install link, and Expo Push gives one API for notifications.
+- **No cost for the demo.** Every service has a free plan that fits the first version (section 12.2).
+
+## 4. One known weakness
+
+Core business rules live in PL/pgSQL functions tied to Supabase. They are harder to debug and review than TypeScript, and leaving Supabase would mean rewriting the RLS, Realtime, and Storage rules. The thin function contracts and stable error codes in `docs/DB.md` reduce the daily cost, but not the lock-in.
+
+## 5. Repository and workspace
+
+### 5.1 Structure
+
+```text
+workdeck/
+├── apps/
+│   ├── web/                     # Next.js: administrator and managers
+│   │   ├── src/
+│   │   └── tasks/               # Feature specifications
+│   └── mobile/                  # Expo: technicians
+│       ├── app/
+│       ├── src/
+│       └── tasks/               # Feature specifications
+├── supabase/
+│   ├── migrations/              # Versioned SQL
+│   ├── functions/               # Edge Functions, with _shared/ for common code
+│   └── config.toml
+├── scripts/
+│   └── create-first-admin.ts    # One-off setup script
+├── docs/
+├── Claude.md
+├── README.md
+├── package.json
+└── pnpm-workspace.yaml
+```
+
+### 5.2 Workspace setup
+
+`pnpm-workspace.yaml`:
+
+```yaml
+packages:
+  - apps/*
+```
+
+Root `package.json`:
+
+```json
+{
+  "private": true,
+  "packageManager": "pnpm@12.18.0",
+  "scripts": {
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint"
+  }
+}
+```
+
+The root also holds `tsx`, `vitest`, `typescript`, and `@supabase/supabase-js` as dev dependencies for scripts. There is no `test` script. Each app defines its own `typecheck` and `lint`.
+
+Rules for Expo in pnpm:
+
+- Keep pnpm's default isolated installs, which Expo supports from SDK 54. Use `nodeLinker: hoisted` only if a native build or module resolution fails, and record the reason here.
+- Use `expo/metro-config` with no manual `watchFolders`, because Expo configures Metro for monorepos.
+- Each app must resolve one copy of React. The mobile app must also resolve one copy of React Native, which `pnpm why --depth=10 react-native` confirms.
+- Web and mobile can differ in React patch version and Tailwind major version, because each app has its own dependencies.
+- Run `npx expo install` from `apps/mobile` to add Expo-managed packages.
+
+### 5.3 Code kept in both apps
+
+There is no shared package, so these files exist in both apps. **A change to any of them updates both apps in the same pull request.**
+
+| Copy | Web | Mobile | What keeps it aligned |
+| --- | --- | --- | --- |
+| Database types | `src/lib/database.types.ts` | `src/lib/database.types.ts` | Generated output written to both files |
+| Labels | `src/lib/labels.ts` | `src/lib/labels.ts` | Typed as `Record` over generated enums, so a new enum value fails `pnpm typecheck` |
+| Error messages | `src/lib/errors.ts` | `src/lib/errors.ts` | English messages for the codes in `docs/DB.md` section 8.1 |
+| Design tokens | `src/app/globals.css` | `global.css`, `tailwind.config.js` | Values come only from `docs/Design.md` section 2 |
+| Time helpers | `src/lib/time.ts` | `src/lib/time.ts` | Same function names and behavior (section 11) |
+
+## 6. Backend
+
+`docs/DB.md` holds the schema, policies, SQL, and function contracts. The backend is shared (T-10): whoever builds a feature writes its migration and Edge Function changes, and the other developer reviews them before they are applied.
+
+### 6.1 Migrations
+
+All Supabase work goes through the Supabase MCP, scoped to the Workdeck project.
+
+1. Write `supabase/migrations/<YYYYMMDDHHMMSS>_<name>.sql`, and get it reviewed.
+2. Apply the same SQL with `apply_migration`. If `list_migrations` records a different version than the file name, rename the file to match.
+3. Run `get_advisors` for security and performance, and fix what it reports.
+4. Run `generate_typescript_types`, and write the output to both apps.
+
+Never edit an applied migration. Add a new one. Vault secrets and project settings (`docs/DB.md` sections 7.4 and 10) are manual, one-time steps and stay out of migrations.
+
+### 6.2 Edge Functions
+
+`docs/DB.md` section 9 lists the functions and their steps. Each has a folder in `supabase/functions/`, with common code in `_shared/`. Deploy with `deploy_edge_function`, and set secrets with `create_edge_function_secret`. Failures return JSON with the same codes as the database (`docs/DB.md` section 8.1).
+
+Functions called by users are written as `export default { fetch: withSupabase({ auth: 'user' }, handler) }`, with `withSupabase` from `npm:@supabase/server@1`. The handler receives `(req, ctx)`:
+
+- `ctx.userClaims`: the verified caller, the source of `p_actor_id`.
+- `ctx.supabase`: runs as the caller, with RLS.
+- `ctx.supabaseAdmin`: bypasses RLS, for the Admin API and service-only functions.
+
+`send-push` is called by the database, so it uses `withSupabase({ auth: 'secret' }, ...)`, with `verify_jwt = false` under `[functions.send-push]` in `supabase/config.toml`. This mode compares the `apikey` header with the secret key named `default`, so the Vault `secret_key` must hold that key.
+
+### 6.3 First administrator
+
+`pnpm tsx scripts/create-first-admin.ts` reads the project URL, secret key, email, and temporary password from the local environment, then follows `docs/DB.md` section 9. The script stays in the repository, because A-18 also uses it to reset the administrator's password.
+
+## 7. Web app
+
+### 7.1 Structure
+
+Route groups in `apps/web/src/app/` separate the roles: `(auth)`, `(admin)`, and `(manager)`. Route names inside them are decided per feature, from the prototypes (PRD section 12.3). Other code sits in `src/components/ui/` (shadcn/ui), `src/components/<feature>/`, and `src/lib/`, which holds `supabase/`, `auth.ts`, and the files from section 5.3.
+
+### 7.2 Sessions and access
+
+- **Clients:** `createBrowserClient` for Client Components, and a new `createServerClient` per request for Server Components and Server Actions.
+- **Session refresh:** `src/proxy.ts` calls `getClaims()` and writes the refreshed cookies and the cache headers from `setAll`. Tokens refresh nowhere else, because refreshing in several places can sign users out.
+- **On the server:** use `getClaims()`, or `getUser()` when a fresh record is needed. Never trust `getSession()`.
+- **Role check:** `requireRole()` reads the caller's `profiles` row and is wrapped in React `cache`. Every page and Server Action calls it, because a layout does not re-render on every client navigation.
+- **Role check results:** a temporary password redirects to the password change screen, a technician is signed out with a message (AC-2), and an administrator or manager on the other role's routes goes to their own area.
+- **Keys:** the web app holds only the publishable key, so the secret key never reaches Next.js or Vercel.
+
+### 7.3 Reading and writing
+
+Server Components read through table selects and the read functions, and create short-lived signed URLs for photos and signatures. Server Actions write, always in this order:
+
+1. Call `requireRole()`.
+2. Validate the input with Zod.
+3. Call `supabase.rpc(...)` or `supabase.functions.invoke(...)`.
+4. Map any error code to an English message through `errors.ts`.
+5. Revalidate the route, and return either success or the message.
+
+`docs/DB.md` sections 8 and 9 list the functions to call.
+
+### 7.4 Live updates
+
+A Client Component in the manager layout subscribes to the private channel `company:{company_id}:orders`. On `order_changed`, and after a reconnect, it calls `router.refresh()`. The call is debounced by about one second, because one database function can send several events.
+
+The notification center gets its first list from the server, then adds each `notification_created` payload from `user:{user_id}:notifications` without a page reload (AC-16).
+
+### 7.5 Manager calendar
+
+`react-big-calendar` with the date-fns localizer covers MGR-14 to MGR-16 and AC-13.
+
+- **Views:** day, week, and month, with weeks starting on Monday. The drag-and-drop addon is not installed, and selecting empty slots is off.
+- **Entries:** one event per assigned technician on an order, colored by category through `eventPropGetter`, and one event per `technician_breaks` row at its actual time, with the Break colors. `onSelectEvent` opens the order, and a break with no linked order opens nothing.
+- **Technicians:** the `resources` prop gives each technician a column in the time-grid views, and month entries include the technician's name.
+- **Data:** the view and date live in the URL, so the server loads the visible range.
+- **Time zone:** the library uses the browser's zone, so each time is first converted to a `Date` whose local fields match `Europe/Ljubljana`.
+- **Styling:** the library's stylesheet is overridden with the tokens from `docs/Design.md`.
+
+## 8. Mobile app
+
+### 8.1 Project setup
+
+Create the project with `npx create-expo-app@latest --template default@sdk-58`, because the default template still gives SDK 57, and set `platforms: ["android"]` in `app.config.ts`. Expo Go is not used, because MapLibre needs custom native code, so development runs on a development build (section 13.2).
+
+Routes live in `app/`: `_layout.tsx` (polyfills, providers, and the session gate), `(auth)`, `(main)`, and `orders/[id].tsx` (order details and field work). The prototypes decide the navigation inside `(main)`. Other code sits in `src/components/ui/` (React Native Reusables), `src/features/`, and `src/lib/`.
+
+### 8.2 Sessions and access
+
+The client follows the Supabase Expo guide, with `storage: new LargeSecureStore()`, `autoRefreshToken: true`, `persistSession: true`, and `detectSessionInUrl: false`.
+
+- `LargeSecureStore` keeps the encrypted session in AsyncStorage and its key in SecureStore, because SecureStore values are limited to 2,048 bytes.
+- An `AppState` listener calls `startAutoRefresh()` when the app becomes active and `stopAutoRefresh()` otherwise.
+- The root layout reads the caller's `profiles` row. No session opens `(auth)`, a temporary password opens the password change screen, and any role other than technician is signed out with a message (AC-2).
+
+### 8.3 Loading data
+
+TanStack Query owns all server data, with an in-memory cache only, because there is no offline mode.
+
+- **Offline:** `onlineManager` uses NetInfo, and a full-screen message says that an internet connection is required (TEC-15, AC-15).
+- **Refresh:** `focusManager` uses `AppState`, so data refreshes when the technician returns to the app.
+- **Writes:** mutations call an RPC with `retry: false`, then invalidate the related queries. There are no optimistic updates, because the server decides the rules.
+- **Notifications:** a `notification_created` event or a received push invalidates the order and notification queries.
+- **Open order:** polls every 30 seconds while `In progress`, because technicians have no order channel (`docs/DB.md` section 7.1) and colleagues share the checklist and photos.
+
+### 8.4 Field work
+
+`docs/DB.md` sections 8 and 9 list the functions to call.
+
+- **Clock:** the screen shows time from the server's `started_at` and the technician's breaks, with a local tick. Saved times use the database's `now()`, and `work_seconds` is the final value, so a wrong phone clock cannot change statistics.
+- **Signature prompt (A-12):** after `finish_work`, the app reloads the order. Status `In progress` with `finished_at` set means that everyone has finished and a signature or reason is missing, so the app prompts for one. This works because technicians cannot read colleagues' states.
+- **Photos (T-7):** take or pick a photo with `expo-image-picker`, resize it with `expo-image-manipulator` to about 1,600 px on its longest side as JPEG at about 70% quality, upload the `ArrayBuffer` with `upsert: false`, then call `add_order_photo`. On `photo_limit_reached`, remove the uploaded file (`docs/DB.md` section 6.2).
+- **Signature:** decode the base64 PNG from `react-native-signature-canvas` with `base64-arraybuffer`, upload it, call `record_signature` with the signer name, then remove the old path it returns. Scrolling is disabled while the technician draws.
+- **Contact number (TEC-17, A-9, AC-21):** plain text with no icon. Tapping it calls `Linking.openURL('tel:...')`.
+- **Weekly calendar (TEC-4):** a custom Monday-to-Sunday view built from React Native Reusables and date-fns (T-6).
+- **Chart (TEC-13):** a gifted-charts bar chart fed by `get_my_weekly_completed`, styled as `docs/Design.md` section 5.5 describes.
+
+## 9. Maps and routes
+
+PRD section 10 defines the behavior (TEC-6, AC-14). The map and route button appear after the technician accepts. Run the short Android test from PRD section 14 with real addresses before building this feature.
+
+**Route flow:** the app asks for foreground location with `expo-location`, then calls `order-route` with the order ID, plus the position if available. `docs/DB.md` section 9 defines the function's steps. It returns the destination and a GeoJSON line, which the app draws with MapLibre, using the style `https://tiles.openfreemap.org/styles/liberty` and keeping the attribution visible.
+
+**Provider endpoints.** The old host `api.openrouteservice.org` is deprecated and shutting down, so it must not be used.
+
+| Purpose | Base URL | Free limit |
+| --- | --- | --- |
+| Route | `https://api.heigit.org/openrouteservice/v2/directions/driving-car` | 2,000 per day, 40 per minute |
+| Geocoding | `https://api.heigit.org/pelias/v1` | 1,000 per day, 100 per minute |
+
+**When something fails:** if the address is not found or the route request fails, hide that part of the map. If location permission is denied, show the destination without a route. The Google Maps button still works from the address text in every case.
+
+**Google Maps button:** `Linking.openURL` with the URL format from PRD section 10, with the address passed through `encodeURIComponent`.
+
+## 10. Notifications and realtime
+
+`docs/DB.md` section 7 defines the flow from a database function to Realtime and `send-push`. Managers get notifications through Realtime only, in the web notification center. Technicians get push, plus Realtime while the app is open.
+
+**On the phone:**
+
+- After sign-in, the app asks for permission, gets the token with `getExpoPushTokenAsync`, and calls `register_push_token`.
+- Sign-out calls `unregister_push_token` before ending the session.
+- The app creates its Android notification channel at startup.
+- From SDK 58, foreground notifications display by default unless `setNotificationHandler` says otherwise.
+- `send-push` includes `work_order_id` in the message data, so tapping a notification opens that order.
+
+**FCM V1 credentials:**
+
+- `google-services.json` goes in `apps/mobile` and is referenced by `android.googleServicesFile`. Expo documents this file as safe to commit.
+- The Firebase service account key is uploaded to EAS with `eas credentials` and must never be committed.
+
+## 11. Time and dates
+
+The whole system uses `Europe/Ljubljana` with weeks starting on Monday (A-17).
+
+- **Always pass the zone.** Vercel runs in UTC, and browsers and phones can be anywhere, so never format a date or calculate a range without naming the zone.
+- **Stored values:** `timestamptz`, set by the server for measured work.
+- **Input:** an appointment's date and time are read as Ljubljana time, then sent as `p_scheduled_start` with `p_estimated_minutes`.
+- **Ranges:** `time.ts` provides day, week, and month ranges as half-open `[from, to)` values for the read functions (`docs/DB.md` section 8.5). They must handle the 23-hour and 25-hour days when daylight saving time changes.
+- **Display:** 24-hour times such as `09:30`, and durations such as `2 h 30 min`, with tabular numerals (`docs/Design.md` section 8).
+
+**Hermes:** `@date-fns/tz` requires FormatJS polyfills on Hermes. These are the first imports in `app/_layout.tsx`, in this order:
+
+```ts
+import '@formatjs/intl-getcanonicallocales/polyfill'
+import '@formatjs/intl-locale/polyfill'
+import '@formatjs/intl-pluralrules/polyfill'
+import '@formatjs/intl-numberformat/polyfill'
+import '@formatjs/intl-numberformat/locale-data/en'
+import '@formatjs/intl-datetimeformat/polyfill'
+import '@formatjs/intl-datetimeformat/locale-data/en'
+import '@formatjs/intl-datetimeformat/add-golden-tz'
+```
+
+## 12. Environments, limits, and secrets
+
+### 12.1 One Supabase project
+
+The team uses one hosted Supabase project for development and demos (T-8). Choose an EU region for it, and set Vercel Functions to a nearby region, because every page render calls the database.
+
+- **Shared data:** work in progress can change or break data entered by hand, so check the data before a presentation.
+- **Backups:** the Free plan has no automatic daily backups, so export the data with the Supabase CLI before a presentation or a risky migration. All other Supabase work stays on the MCP.
+- **Migrations:** they run directly on this project after review, which replaces the "local stack first" step in `docs/DB.md` section 13. A migration that drops or rewrites data needs both developers' agreement.
+- **Pausing:** the project pauses after one week of inactivity, so open it before a presentation (PRD section 14).
+
+### 12.2 Free plan limits
+
+| Service | Limit | Meaning for Workdeck |
+| --- | --- | --- |
+| Supabase | 2 active projects, 500 MB database, 1 GB files, 5 GB egress | Resize photos before upload, and create signed URLs only when needed |
+| Vercel Hobby | Non-commercial use only, no collaboration on private repositories | See section 13.1 |
+| EAS Free | 15 Android builds, queue waits that can pass 90 minutes | Use EAS for APKs, and build locally during development |
+| openrouteservice | See section 9 | Saved coordinates avoid repeat geocoding |
+| OpenFreeMap | No key and no SLA | The Google Maps button remains the fallback |
+
+Any move beyond a demo needs a paid Vercel plan and a new check of the openrouteservice terms.
+
+### 12.3 Configuration and secrets
+
+| Name | Where it lives | Secret |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `apps/web/.env.local`, Vercel | No |
+| `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `apps/mobile/.env`, EAS | No |
+| `OPENROUTESERVICE_API_KEY` | Edge Function secret | Yes |
+| `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | Local shell only, for `scripts/` | Yes |
+| `project_url`, `secret_key` | Vault (`docs/DB.md` section 7.4) | Yes |
+| Firebase service account key | EAS credentials | Yes |
+
+Edge Functions get `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEYS`, `SUPABASE_SECRET_KEYS`, and `SUPABASE_JWKS` from the platform. All `.env*` files are ignored by Git.
+
+## 13. Delivery
+
+### 13.1 Web
+
+The Vercel project uses `apps/web` as its root directory and `main` as its production branch.
+
+Vercel Hobby does not support collaboration on private repositories (T-11). Until the team decides otherwise, the repository stays private and the project sits on Esad's account. Esad's commits deploy automatically if the Git commit email matches the Vercel account. Amil's commits cannot trigger a deployment, so Esad publishes those `apps/web` changes with `vercel deploy --prod`. Making the repository public would remove this limit, but it must contain no secrets first.
+
+### 13.2 Mobile
+
+`eas.json` has two profiles, `development` (with `developmentClient: true`) and `preview`. Both use `distribution: internal` and `android.buildType: apk`.
+
+- **Daily work:** `npx expo run:android` builds locally with Android Studio, and costs no EAS builds. JavaScript changes need no rebuild, but a new native package does.
+- **APK for sharing:** `eas build -p android --profile preview` from `apps/mobile`. The build page gives the install link.
+
+### 13.3 Working and releasing
+
+Work happens on short-lived branches, merged to `main` through a pull request, with `pnpm typecheck` and `pnpm lint` run locally first.
+
+Release in this order, because both apps depend on the backend: apply migrations and deploy Edge Functions, deploy the web app, then build a new APK if the mobile app changed. An installed APK does not update by itself, so backend changes must keep working for the APK already on the phones until the new one is installed.
+
+## 14. Verification
+
+`Claude.md` defines verification. How it applies here:
+
+- **Server Actions** read cookies, so `scripts/verify.ts` signs in as a real user and calls the same RPC or Edge Function that the action calls.
+- **Unit tests** fit the pure logic in `time.ts`, such as week ranges across a daylight saving change and duration formatting. SQL rules are checked through real rows.
+- **Screens and devices** are manual QA items: push, map, camera, signature, and offline behavior.
+
+## 15. Decisions and open checks
+
+### 15.1 Technical decisions
+
+| ID | Topic | Decision |
+| --- | --- | --- |
+| T-1 | Monorepo | pnpm workspaces, without Turborepo. |
+| T-2 | Shared code | No shared package. Each app keeps its own copies (section 5.3). |
+| T-3 | Web data | Server Components read, Server Actions write, and Broadcast triggers `router.refresh()`. |
+| T-4 | Mobile data | TanStack Query. |
+| T-5 | Web calendar | `react-big-calendar`. |
+| T-6 | Mobile calendar and chart | A custom weekly view, and `react-native-gifted-charts`. |
+| T-7 | Photo source | Camera and gallery. The PRD did not settle this, so it is a new product decision to add to PRD section 13. |
+| T-8 | Environments | One hosted Supabase project. |
+| T-9 | Plans | Free plans: Supabase Free, Vercel Hobby, and EAS Free. |
+| T-10 | Backend ownership | Shared. The feature's builder writes the migration, and the other developer reviews it. |
+| T-11 | Vercel and the private repository | Default until the team decides otherwise: private repository, with the project on Esad's Vercel account (section 13.1). |
+
+### 15.2 Open checks
+
+These need a real project or device.
+
+| Check | When | If it fails |
+| --- | --- | --- |
+| NativeWind 4.2.7 and React Native Reusables work on Expo SDK 58. NativeWind's docs stop at SDK 57. | Mobile setup, with `npx expo-doctor` and a build | Start on SDK 57 |
+| TypeScript 6.0.3 passes in both scaffolds | Repository setup | Use the newest 6.0.x version that passes |
+| `admin.createUser` works with sign-ups disabled | First setup | Review the Auth settings |
+| `apply_migration` version matches the migration file name | First migration | Rename files to the recorded version |
+| The real project behaves like the verified SQL (`docs/DB.md` section 13) | First migration | Fix through a new migration |
+| Private Broadcast channels connect without `supabase.realtime.setAuth()` | First subscription | Call `setAuth()` before `subscribe` |
+| `verify_jwt = false` applies to `send-push` when deployed through the MCP, and the Vault key is the one named `default` | First push | Correct the function setting or the Vault secret |
+| Vercel blocks Amil's commits as expected, and accepts pnpm 12 | First deployment | Update section 13.1 |
+| `react-big-calendar` works with date-fns 4, and `resources` works in day and week views. Its README documents date-fns 2. | Before the calendar | Use its Day.js localizer, or one calendar per technician |
+| `@date-fns/tz` 1.5 still needs these polyfills on the current Hermes. The list comes from the 1.3.1 README. | First mobile date screen | Adjust the import list |
+| Inter displays č, ć, š, ž, and đ on Android | First mobile screen | Load a font file that includes Latin Extended |
+| MapLibre 11 with OpenFreeMap on Android | Before the map feature | Replace the tile source, or use an earlier MapLibre version |
+| openrouteservice exact paths, GeoJSON format, and how the key is passed | Before `order-route` | Follow the current API docs |
+| openrouteservice commercial terms. The plans page does not show which plan "Commercial use not allowed" covers. | Before any commercial use | Choose another provider or plan |
+| Accuracy for real local addresses (PRD section 14) | Before the map feature | Refine the geocoding request |
+| The period of the 15 EAS Android builds. The pricing page does not state it. | First EAS build | Build less often |
+
+### 15.3 Sources
+
+Checked on 2026-11-07, along with current package data from the npm registry.
+
+- **Expo:** [SDK 58 changelog](https://expo.dev/changelog/sdk-58.md), [monorepos](https://docs.expo.dev/guides/monorepos/), [FCM credentials](https://docs.expo.dev/push-notifications/fcm-credentials/), [APK builds](https://docs.expo.dev/build-reference/apk/), [pricing](https://expo.dev/pricing)
+- **Next.js:** [November 2026 security release](https://nextjs.org/blog/november-2026-security-release.md)
+- **Supabase:** [Next.js server-side Auth](https://supabase.com/docs/guides/auth/server-side/nextjs), [Expo tutorial](https://supabase.com/docs/guides/getting-started/tutorials/with-expo-react-native.md), [Edge Function Auth](https://supabase.com/docs/guides/functions/auth), [MCP](https://supabase.com/docs/guides/getting-started/mcp), [Realtime authorization](https://supabase.com/docs/guides/realtime/authorization), [backups](https://supabase.com/docs/guides/platform/backups), [pricing](https://supabase.com/pricing)
+- **Vercel:** [Hobby plan](https://vercel.com/docs/plans/hobby), [commits not triggering deployments](https://vercel.com/kb/guide/commits-not-triggering-deployments)
+- **Maps:** [openrouteservice host deprecation](https://ask.openrouteservice.org/t/deprecating-api-openrouteservice-org-in-favour-of-api-heigit-org/7912), [old host shutdown notice](https://ask.openrouteservice.org/t/new-web-client-shutting-down-old-clients/8072), [openrouteservice plans](https://openrouteservice.org/plans/), [MapLibre React Native with Expo](https://maplibre.org/maplibre-react-native/docs/setup/expo), [OpenFreeMap quick start](https://openfreemap.org/quick_start/)
+- **Libraries:** [NativeWind installation](https://www.nativewind.dev/docs/getting-started/installation), [React Native Reusables](https://github.com/founded-labs/react-native-reusables), [`react-big-calendar`](https://github.com/jquense/react-big-calendar), [`@date-fns/tz` README](https://app.unpkg.com/@date-fns/tz@1.3.1/files/README.md)

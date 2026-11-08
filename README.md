@@ -1,46 +1,86 @@
 # Workdeck
 
-Workdeck is a SaaS platform for service companies to manage customers, locations and devices, cases and work orders, employees and technicians, scheduling, field service work, service reports with PDF export, and dashboard updates.
+Workdeck is a multi-company SaaS platform that lets service companies assign, schedule, and supervise the work of their field technicians. A typical customer is a company that installs and services air conditioners, where a manager runs a team of technicians.
+
+
+
+The product requirements are defined in [docs/PRD.md](docs/PRD.md).
 
 ## Authors
 
 | **Name** | **GitHub** | **Main responsibilities** |
 | --- | --- | --- |
-| Esad Tabakovic | @TODO | Web app |
-| Amil Tabakovic | @TODO | Mobile app |
+| Esad Tabakovic | @EssConcept | Web app |
+| Amil Tabakovic | @amil-tabakovic | Mobile app |
+
+
 
 ## Stack
 
 | **Part** | **Technology** |
 | --- | --- |
-| Backend | Supabase |
-| Web front end | Next.js, TypeScript, Tailwind CSS, shadcn/ui |
-| Database | Supabase |
-| Mobile | React Native, Expo |
-| Cloud | |
-| LLM provider | |
+| Web | Next.js, TypeScript, Tailwind CSS, shadcn/ui |
+| Mobile | React Native, Expo, React Native Reusables |
+| Backend | Supabase: PostgreSQL, Auth, Storage, Realtime, Edge Functions |
+| Data access | `supabase-js` in both apps, with permissions enforced by Row Level Security |
+| Web hosting | Vercel |
+| Mobile delivery | Android APK built with EAS and installed through a link |
+| Maps and routes | MapLibre React Native, OpenFreeMap tiles, openrouteservice, Google Maps URLs |
 
 ## User roles
 
-- **Customer:** reports a problem and provides information about the location and device.
-- **Office employee:** creates a case with the customer, location, device, and problem description.
-- **Manager:** assigns a technician, visit date, and priority, then monitors completed work and follow-up needs.
-- **Field technician:** reviews assigned jobs and service history, records work, findings, parts, time, and photos, and completes the job and service report.
+| **Role** | **Application** | **Created by** | **Purpose** |
+| --- | --- | --- | --- |
+| System administrator | Web | One-off setup script | Manages companies and their managers |
+| Manager | Web | System administrator | Assigns and supervises work |
+| Technician | Android | Manager | Carries out work orders |
+
+Each account has exactly one role. Managers and technicians belong to exactly one company and can never see another company's data.
 
 ## User flow
 
-1. A customer reports a problem with a device.
-2. An employee creates a case with the customer, location, device, and problem description.
-3. A manager assigns a technician, visit date, and priority.
-4. The technician sees the job details, contact information, appointment, and service history in the mobile app.
-5. The technician starts work, completes the checklist, and records findings, parts used, time, and photos. After finishing, the technician records the result and completes the job. The system creates a service report that can be saved or exported as a PDF.
-6. The web dashboard reflects the completion, time spent, work performed, and any follow-up needs.
+1. The system administrator creates a company and its first manager.
+2. The manager adds technicians, then creates a work order with the client details, appointment, priority, category, checklist, and assigned technicians.
+3. Each assigned technician gets a push notification, reviews the order, and accepts it or declines it with a reason. The manager approves or rejects each decline request.
+4. After accepting, the technician sees the location on an in-app map with a route and can open the route in Google Maps. When all technicians have accepted, the order becomes `Scheduled` and work can start.
+5. Each technician presses Start and Finish for their own work. During the work, technicians tick checklist items, add up to 3 photos per order, add their own comments, and capture the client's signature or give a reason why there is none.
+6. The order becomes `Completed` once all technicians have finished and a signature or no-signature reason exists. Once the appointment start has passed, a manager can also finish work on a technician's behalf.
+7. The manager follows the work through the dashboard, workload view, calendar, order details, and live notification center.
+
+## Scope
+
+The first version includes:
+
+- Company and user management
+- Work orders with client details stored on each order
+- Confirmation, field execution, photos, and client signature
+- Manager dashboard, workload view, and calendar
+- Technician calendar and statistics
+- In-app map with route, and driving through Google Maps
+- Push notifications and a web notification center
+
+
+## Repository structure
+
+```text
+workdeck/
+├── apps/
+│   ├── web/        # Next.js app and its feature specifications in tasks/
+│   └── mobile/     # Expo app and its feature specifications in tasks/
+├── docs/           # Shared product, technical, database, and design documentation
+├── supabase/       # Shared backend (planned)
+├── Claude.md       # Shared rules for AI coding agents
+└── README.md
+```
+
+The `supabase/` folder will hold the backend shared by both apps, including its migrations and Edge Functions.
 
 ## Documentation
 
 | **Document** | **Content** |
 | --- | --- |
-| [docs/PRD.md](docs/PRD.md) | Product requirements, users, and user flow |
-| [docs/Tech.md](docs/Tech.md) | Technical stack and implementation notes |
-| [docs/db.md](docs/db.md) | Database design and data model |
-| [docs/design.md](docs/design.md) | UI/UX design, screens, and design decisions |
+| [docs/PRD.md](docs/PRD.md) | Product requirements, scope, confirmed decisions, and statement of work |
+| [docs/Tech.md](docs/Tech.md) | Technical design and implementation notes |
+| [docs/db.md](docs/db.md) | Database schema and access rules |
+| [docs/design.md](docs/design.md) | Design system and visual guidelines |
+| [Claude.md](Claude.md) | Project rules for AI coding agents |
