@@ -67,7 +67,7 @@ Version lines are the current releases on the date above. For Expo-managed packa
 | Workspace | pnpm workspaces | 12.x | Monorepo with one lockfile |
 | Language | TypeScript | 6.0.3, pinned | Both apps and scripts |
 | Database client | `@supabase/supabase-js` | 2.119 (DB.md needs 2.102 or later) | Reads, RPC, Auth, Storage, Realtime |
-| Forms | React Hook Form, Zod | 7.x, 4.x | Form state and input validation |
+| Forms | React Hook Form, Zod, `@hookform/resolvers` | 7.x, 4.x, 7.x | Form state and input validation. Edge Functions validate their input with the same Zod major, as `npm:zod@4`. |
 | Dates | `date-fns`, `@date-fns/tz` | 4.x, 1.5 | Formatting and `Europe/Ljubljana` math |
 | Scripts | `tsx` | 4.x | `scripts/*.ts` |
 | Unit tests | Vitest | 5.x | Rare pure-function tests only (section 14) |
@@ -251,15 +251,31 @@ Functions called by users are written as `export default { fetch: withSupabase({
 
 `send-push` is called by the database, so it uses `withSupabase({ auth: 'secret' }, ...)`, with `verify_jwt = false` under `[functions.send-push]` in `supabase/config.toml`. This mode compares the `apikey` header with the secret key named `default`, so the Vault `secret_key` must hold that key.
 
+Checked on 2026-11-08 with the first functions (`create-company`, `create-account`, `reset-password`, `deactivate-account`, `change-password`):
+
+- User tokens are signed with ES256 and carry a key ID, which `withSupabase({ auth: 'user' })` requires. The gateway accepts them with `verify_jwt = true`, so these functions keep the default.
+- `deploy_edge_function` takes each file by its path under `supabase/functions/`: the entry point as `<name>/index.ts` and shared code as `_shared/<file>.ts`, so the relative imports work unchanged.
+- The Admin API's password update ends every session of that user. That is wanted for a reset, but not when users change their own password, so `change-password` calls Auth's user endpoint with the caller's token (`docs/DB.md` section 9).
+- Edge Function code is outside `pnpm typecheck` and `pnpm lint`. Type errors surface only when a function runs.
+
 ### 6.3 First administrator
 
-`pnpm tsx scripts/create-first-admin.ts` reads the project URL, secret key, email, and temporary password from the local environment, then follows `docs/DB.md` section 9. The script stays in the repository, because A-18 also uses it to reset the administrator's password.
+`pnpm tsx --env-file=.env.local scripts/create-first-admin.ts` reads the project URL, secret key, email, and password from the root `.env.local`, then follows `docs/DB.md` section 9. The password is permanent, so the script sets `must_change_password = false` for this account only (PRD A-20). The script stays in the repository, because A-18 also uses it to reset the administrator's password.
 
 ## 7. Web app
 
 ### 7.1 Structure
 
 Route groups in `apps/web/src/app/` separate the roles: `(auth)`, `(admin)`, and `(manager)`. Route names inside them are decided per feature, from the prototypes (PRD section 12.3). Other code sits in `src/components/ui/` (shadcn/ui), `src/components/<feature>/`, and `src/lib/`, which holds `supabase/`, `auth.ts`, and the files from section 5.3.
+
+| Route | Group | Who | Since |
+| --- | --- | --- | --- |
+| `/login`, `/sign-out` | `(auth)` | Everyone | Task 001 |
+| `/change-password` | `(auth)` | Any web account with a temporary password. Every other page sends such an account here first. | Task 002 |
+| `/admin`, `/admin/companies/[id]`, `/admin/managers`, `/admin/activity` | `(admin)` | System administrator | Task 002 |
+| `/dashboard` | `(manager)` | Manager. A placeholder until the manager task. | Task 002 |
+
+Admin list filters live in the URL (`q`, `manager`, `status`, `company`, `action`, `page`), so they survive a reload.
 
 ### 7.2 Sessions and access
 
@@ -424,7 +440,7 @@ Any move beyond a demo needs a paid Vercel plan and a new check of the openroute
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `apps/web/.env.local`, Vercel | No |
 | `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `apps/mobile/.env`, EAS | No |
 | `OPENROUTESERVICE_API_KEY` | Edge Function secret | Yes |
-| `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | Local shell only, for `scripts/` | Yes |
+| `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | Root `.env.local` only, for `scripts/` | Yes |
 | `project_url`, `secret_key` | Vault (`docs/DB.md` section 7.4) | Yes |
 | Firebase service account key | EAS credentials | Yes |
 
@@ -485,7 +501,7 @@ These need a real project or device.
 | --- | --- | --- |
 | NativeWind 4.2.7 and React Native Reusables work on Expo SDK 58. NativeWind's docs stop at SDK 57. | Mobile setup, with `npx expo-doctor` and a build | Start on SDK 57 |
 | TypeScript 6.0.3 passes in both scaffolds | Repository setup | Use the newest 6.0.x version that passes |
-| `admin.createUser` works with sign-ups disabled | First setup | Review the Auth settings |
+| `admin.createUser` works with sign-ups disabled. On 2026-11-08 `create-company` and `create-account` created users; that sign-ups are off in the dashboard was not checked. | First setup | Review the Auth settings |
 | `apply_migration` version matches the migration file name | First migration | Rename files to the recorded version |
 | The real project behaves like the verified SQL (`docs/DB.md` section 13) | First migration | Fix through a new migration |
 | Private Broadcast channels connect without `supabase.realtime.setAuth()` | First subscription | Call `setAuth()` before `subscribe` |
