@@ -68,7 +68,7 @@ There is no email provider, so no flow may depend on sending email.
 
 | Event | Behavior |
 | --- | --- |
-| **Creating an account** | The creator enters an email address and a temporary password. The user must change the password at first login. |
+| **Creating an account** | The creator enters the person's name and email address. For a manager, Workdeck generates the temporary password and shows it once to the administrator, who hands it over outside Workdeck (A-27). The user must change the password at first login. |
 | **First administrator** | Created once with a setup script, because the system starts empty. |
 | **Forgotten password** | A manager sets a new temporary password for a technician. The administrator does the same for a manager. |
 | **Changing email** | Any user can do this in profile settings. It takes effect immediately after they enter their current password. There is no verification email. |
@@ -157,6 +157,11 @@ Orders cannot be deleted, and an `In progress` order cannot be cancelled.
 | ADM-4 | Reset a manager's password and deactivate a manager. |
 | ADM-5 | Permanently delete a company after typing its name. |
 | ADM-6 | Change their own password and email in profile settings. |
+| ADM-7 | See the number of companies, and the number of users with active managers and technicians counted separately. |
+| ADM-8 | Search companies by name or code, and filter them by whether they have an active manager. |
+| ADM-9 | Open a company to see and edit its details, and to see its managers and recent activity. |
+| ADM-10 | See every manager of every company in one list. |
+| ADM-11 | See an activity log of who did what, when, and in which company. |
 
 ### 7.2 Manager (web)
 
@@ -365,6 +370,22 @@ These points were not settled in the interview. The team reviewed them on 2026-1
 | A-17 | Time | One time zone for the whole system: Central European Time for Ljubljana, Slovenia (`Europe/Ljubljana`), including daylight saving time. Weeks start on Monday. Statistics count work on the date it finished. |
 | A-18 | Administrator password | Reset through the setup script or Supabase directly. |
 | A-19 | Demo access | The team shares login details directly. There are no public demo accounts. |
+| A-20 | First administrator password | The first administrator's password, set by the setup script, is permanent (`must_change_password = false`). Every other account gets a temporary password. Confirmed on 2026-11-08. |
+
+The decisions below come from the scoping of the administrator dashboard (`apps/web/tasks/002-ADMIN-DASHBOARD`), confirmed on 2026-11-08.
+
+| ID | Topic | Decision |
+| --- | --- | --- |
+| A-21 | Managers per company | A manager belongs to exactly one company. A company can have at most 3 active managers, enforced by the database. Deactivated managers do not count. |
+| A-22 | Changing a manager | The administrator adds the new manager and deactivates the old one. Managers never move between companies, are never reactivated or hard deleted, and their details are view only. |
+| A-23 | Company status | Companies have no status. Activation and deactivation of companies are not in this version. |
+| A-24 | Company data | Required: a generated code such as `CMP-00001`, name, industry, country, city, address, phone, and email. Optional: working days (Monday to Sunday) and one start and end time for all of them, for information only. A company can exist without a manager. Names can repeat, and the code tells companies apart. |
+| A-25 | Country and free text | Country is chosen from the ISO 3166-1 list. Industry, city, and address are free text. |
+| A-26 | Phone format | Company and manager phones use the international format: `+`, the country code, then digits. Spaces and dashes are removed before saving. |
+| A-27 | Generated passwords | New managers and password resets get a generated 12-character password without look-alike characters, with a lowercase letter, an uppercase letter, and a digit. It is shown once and never stored or logged. |
+| A-28 | Activity log | Only the system administrator reads it. It records company created and updated, account created and deactivated, password reset, and each manager's sign-ins and password changes. Entries keep the names of the people and company, so they stay readable after a deletion. |
+| A-29 | First sign-in | A temporary password leads to a screen with only a new password and its confirmation, at least 8 characters. Auth refuses the temporary password itself. The session continues to the account's home. |
+| A-30 | Lists | Newest first. Companies and managers have no pagination at demo scale. The activity log shows 50 entries per page. |
 
 ## 14. Risks
 

@@ -1,0 +1,78 @@
+import type { DenyReason } from "@/lib/access";
+
+/*
+ * English messages shown to users. The mobile app keeps a copy of this file
+ * (Tech.md 5.3). The codes come from docs/DB.md section 8.1 and from the
+ * Edge Functions, which return { code } on failure.
+ */
+
+const RATE_LIMIT_CODES = new Set([
+  "over_request_rate_limit",
+  "over_email_send_rate_limit",
+  "over_sms_send_rate_limit",
+]);
+
+export const SIGN_IN_FAILED = "Sign-in failed. Try again.";
+
+/** Maps a Supabase Auth error code from a sign-in attempt to a message. */
+export function signInErrorMessage(code: string | undefined): string {
+  if (code === "invalid_credentials") return "Incorrect email or password.";
+  if (code === "user_banned") return "This account has been deactivated.";
+  if (code && RATE_LIMIT_CODES.has(code)) {
+    return "Too many attempts. Try again in a few minutes.";
+  }
+  return SIGN_IN_FAILED;
+}
+
+/** Why a signed-in account was signed out of the web app. */
+export const ACCESS_DENIED_MESSAGES: Record<DenyReason, string> = {
+  technician: "Technicians use the Workdeck Android app.",
+  not_available: "This account cannot sign in to the web app yet.",
+  deactivated: "This account has been deactivated.",
+};
+
+/** Codes returned by the database functions and Edge Functions. */
+export type ErrorCode =
+  | "not_authorized"
+  | "company_not_found"
+  | "manager_limit_reached"
+  | "invalid_input"
+  | "email_exists"
+  | "weak_password"
+  | "same_password"
+  | "ban_failed"
+  | "unexpected";
+
+const ERROR_MESSAGES: Record<ErrorCode, string> = {
+  not_authorized: "This action is not allowed. Reload the page and try again.",
+  company_not_found: "This company no longer exists.",
+  manager_limit_reached:
+    "A company can have at most 3 active managers. Deactivate one before adding another.",
+  invalid_input: "Some details are not valid. Check the form and try again.",
+  email_exists: "An account with this email already exists.",
+  weak_password: "This password is too weak. Choose a longer one.",
+  same_password: "Choose a password that is different from your temporary password.",
+  ban_failed:
+    "The manager was deactivated, but blocking their sign-in failed. Try again in a moment.",
+  unexpected: "Something went wrong. Try again.",
+};
+
+function isErrorCode(code: string): code is ErrorCode {
+  return Object.hasOwn(ERROR_MESSAGES, code);
+}
+
+/** Maps an error code to a message. An email in the details is named (AD-7). */
+export function errorMessage(code: string | undefined, details?: { email?: string }): string {
+  if (code === "email_exists" && details?.email) {
+    return `An account with the email ${details.email} already exists.`;
+  }
+  return code && isErrorCode(code) ? ERROR_MESSAGES[code] : ERROR_MESSAGES.unexpected;
+}
+
+/** Turns a PostgREST error from an RPC call into a stable code. */
+export function rpcErrorCode(error: { code?: string; message?: string }): ErrorCode {
+  if (error.message && isErrorCode(error.message)) return error.message;
+  // Data exceptions (22xxx) and integrity violations (23xxx) mean bad input.
+  if (error.code?.startsWith("22") || error.code?.startsWith("23")) return "invalid_input";
+  return "unexpected";
+}
