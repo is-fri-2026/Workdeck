@@ -21,6 +21,7 @@ type CredentialsDialogProps = {
   credentials: ShownCredential[] | null;
   title: string;
   description: string;
+  accountNoun?: string;
   onClose: () => void;
 };
 
@@ -28,7 +29,7 @@ type CredentialsDialogProps = {
  * Shows sign-in details once, with Copy buttons (decision 8, AD-6, AD-11).
  * A click outside does not close it, so the passwords are not lost by accident.
  */
-export function CredentialsDialog({ credentials, title, description, onClose }: CredentialsDialogProps) {
+export function CredentialsDialog({ credentials, title, description, accountNoun = "manager", onClose }: CredentialsDialogProps) {
   return (
     <Dialog
       open={credentials !== null}
@@ -47,7 +48,7 @@ export function CredentialsDialog({ credentials, title, description, onClose }: 
           <Alert className="border-border bg-brand-tint/60 px-3 py-2.5">
             <Info className="text-primary" />
             <AlertDescription className="text-foreground">
-              Copy the passwords now. They are not shown again, and each manager must
+              Copy the passwords now. They are not shown again, and each {accountNoun} must
               change theirs at the first sign-in.
             </AlertDescription>
           </Alert>

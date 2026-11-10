@@ -559,6 +559,7 @@ export type Database = {
           must_change_password: boolean
           phone: string | null
           role: Database["public"]["Enums"]["app_role"]
+          specializations: string[] | null
         }
         Insert: {
           company_id?: string | null
@@ -570,6 +571,7 @@ export type Database = {
           must_change_password?: boolean
           phone?: string | null
           role: Database["public"]["Enums"]["app_role"]
+          specializations?: string[] | null
         }
         Update: {
           company_id?: string | null
@@ -581,6 +583,7 @@ export type Database = {
           must_change_password?: boolean
           phone?: string | null
           role?: Database["public"]["Enums"]["app_role"]
+          specializations?: string[] | null
         }
         Relationships: [
           {
@@ -863,6 +866,7 @@ export type Database = {
           p_full_name: string
           p_phone?: string
           p_role: Database["public"]["Enums"]["app_role"]
+          p_specializations?: string[]
           p_user_id: string
         }
         Returns: undefined
@@ -929,12 +933,120 @@ export type Database = {
           technician_count: number
         }[]
       }
+      get_team_technicians: {
+        Args: {
+          p_availability?: Database["public"]["Enums"]["availability_state"]
+          p_day_from: string
+          p_day_to: string
+          p_limit?: number
+          p_offset?: number
+          p_search?: string
+          p_specialization?: string
+        }
+        Returns: {
+          id: string
+          full_name: string
+          email: string
+          phone: string | null
+          specializations: string[]
+          availability: Database["public"]["Enums"]["availability_state"]
+          today_orders: number
+          today_in_progress: number
+          total_count: number
+        }[]
+      }
       get_order_team: {
         Args: { p_order_id: string }
         Returns: {
           full_name: string
           technician_id: string
         }[]
+      }
+      get_schedule_conflicts: {
+        Args: {
+          p_end: string
+          p_exclude_order_id?: string
+          p_start: string
+          p_technician_ids: string[]
+        }
+        Returns: {
+          job_title: string
+          order_code: string
+          scheduled_end: string
+          scheduled_start: string
+          technician_id: string
+          work_order_id: string
+        }[]
+      }
+      get_technician_daily_activity: {
+        Args: { p_from: string; p_technician_id: string; p_to: string }
+        Returns: {
+          completed_orders: number
+          day: string
+          work_seconds: number
+        }[]
+      }
+      get_technician_orders: {
+        Args: {
+          p_category?: Database["public"]["Enums"]["order_category"]
+          p_from?: string
+          p_limit?: number
+          p_offset?: number
+          p_priority?: Database["public"]["Enums"]["order_priority"]
+          p_search?: string
+          p_sort?: string
+          p_status?: Database["public"]["Enums"]["order_status"]
+          p_technician_id: string
+          p_to?: string
+        }
+        Returns: {
+          assigned_at: string
+          category: Database["public"]["Enums"]["order_category"]
+          client_name: string
+          confirmation: Database["public"]["Enums"]["confirmation_state"]
+          estimated_minutes: number
+          id: string
+          job_title: string
+          order_code: string
+          priority: Database["public"]["Enums"]["order_priority"]
+          scheduled_end: string
+          scheduled_start: string
+          status: Database["public"]["Enums"]["order_status"]
+          total_count: number
+          work_state: Database["public"]["Enums"]["work_state"]
+        }[]
+      }
+      get_technician_stats: {
+        Args: {
+          p_day_from: string
+          p_day_to: string
+          p_month_from: string
+          p_month_to: string
+          p_technician_id: string
+        }
+        Returns: {
+          month_average_work_seconds: number
+          month_completed: number
+          month_work_seconds: number
+          today_in_progress: number
+          today_orders: number
+        }[]
+      }
+      create_work_order: {
+        Args: {
+          p_category: Database["public"]["Enums"]["order_category"]
+          p_checklist?: string[]
+          p_client_address: string
+          p_client_name: string
+          p_contact_number: string
+          p_description: string
+          p_estimated_minutes: number
+          p_job_title: string
+          p_priority: Database["public"]["Enums"]["order_priority"]
+          p_scheduled_start: string
+          p_technician_ids?: string[]
+        }
+        Returns: string
       }
       update_company: {
         Args: {

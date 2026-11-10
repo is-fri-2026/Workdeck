@@ -1,5 +1,7 @@
 /**
- * deactivate-account: the administrator deactivates a manager (ADM-4, AD-12).
+ * deactivate-account: the administrator deactivates a manager (ADM-4, AD-12),
+ * or a manager deactivates a technician of their company (AC-17). A technician
+ * with open orders fails with open_orders_exist.
  * account_deactivate blocks data access at once and is idempotent, so a
  * failed ban can be retried by calling this function again.
  */

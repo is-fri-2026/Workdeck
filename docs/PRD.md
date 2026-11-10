@@ -386,6 +386,11 @@ The decisions below come from the scoping of the administrator dashboard (`apps/
 | A-28 | Activity log | Only the system administrator reads it. It records company created and updated, account created and deactivated, password reset, and each manager's sign-ins and password changes. Entries keep the names of the people and company, so they stay readable after a deletion. |
 | A-29 | First sign-in | A temporary password leads to a screen with only a new password and its confirmation, at least 8 characters. Auth refuses the temporary password itself. The session continues to the account's home. |
 | A-30 | Lists | Newest first. Companies and managers have no pagination at demo scale. The activity log shows 50 entries per page. |
+| A-33 | Technician statistics | The technician profile shows four values: orders today (appointment today in Ljubljana, not `cancelled`, with how many are in progress), completed orders this month, work hours this month, and the average time per order. Completed and work hours use the technician's own `finished_at` in the calendar month (A-17). The average is the mean `work_seconds` over `completed` orders only, and is empty without any. There is no success rate or other percentage score (Design.md 5.5). |
+| A-34 | Technician charts | The profile has two bar charts for one Monday-to-Sunday week: work hours per day and completed orders per day, grouped by the technician's `finished_at` day (A-17). The current week is the default, with Previous, Next and This week controls. Future weeks are not offered. |
+| A-35 | Technician password | A manager can always give a technician a new temporary password. The button reads "Generate new password" while the technician has not signed in yet, and "Reset password" afterwards. |
+| A-36 | Technician orders | The profile lists the 5 most recently assigned orders. The full list is sorted by appointment, newest first, with 20 per page. |
+| A-37 | Contact number | The contact number of a work order is free text made of digits, spaces and `+ - / ( )`, with 6 to 15 digits. It does not follow the international format of A-26, which covers company and manager phones only. |
 
 ## 14. Risks
 

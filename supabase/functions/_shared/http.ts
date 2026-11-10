@@ -9,6 +9,7 @@ const DATABASE_CODES = new Set([
   "company_not_found",
   "manager_limit_reached",
   "invalid_input",
+  "open_orders_exist",
 ]);
 
 const STATUS: Record<string, number> = {
@@ -17,6 +18,7 @@ const STATUS: Record<string, number> = {
   company_not_found: 404,
   method_not_allowed: 405,
   manager_limit_reached: 409,
+  open_orders_exist: 409,
   email_exists: 409,
   weak_password: 422,
   same_password: 422,

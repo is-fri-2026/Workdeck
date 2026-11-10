@@ -37,6 +37,9 @@ export type ErrorCode =
   | "company_not_found"
   | "manager_limit_reached"
   | "invalid_input"
+  | "invalid_technician"
+  | "order_not_found"
+  | "open_orders_exist"
   | "email_exists"
   | "weak_password"
   | "same_password"
@@ -49,11 +52,14 @@ const ERROR_MESSAGES: Record<ErrorCode, string> = {
   manager_limit_reached:
     "A company can have at most 3 active managers. Deactivate one before adding another.",
   invalid_input: "Some details are not valid. Check the form and try again.",
+  invalid_technician: "A selected technician is no longer active. Reload the page and try again.",
+  order_not_found: "This work order no longer exists.",
+  open_orders_exist: "This technician has open work orders. Reassign or finish them first.",
   email_exists: "An account with this email already exists.",
   weak_password: "This password is too weak. Choose a longer one.",
   same_password: "Choose a password that is different from your temporary password.",
   ban_failed:
-    "The manager was deactivated, but blocking their sign-in failed. Try again in a moment.",
+    "The account was deactivated, but blocking its sign-in failed. Try again in a moment.",
   unexpected: "Something went wrong. Try again.",
 };
 

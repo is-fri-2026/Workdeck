@@ -1,4 +1,5 @@
 import type { Database } from "@/lib/database.types";
+import { formatDuration } from "@/lib/time";
 
 /*
  * English labels for database values. Typed as Record over the generated
@@ -25,6 +26,70 @@ export const ACTIVITY_ACTION_LABELS: Record<ActivityAction, string> = {
   password_changed: "Password changed",
   signed_in: "Signed in",
 };
+
+export type AvailabilityState = Enums["availability_state"];
+
+export const AVAILABILITY_LABELS: Record<AvailabilityState, string> = {
+  on_site: "On site",
+  on_break: "On break",
+  available: "Available",
+};
+
+export type OrderStatus = Enums["order_status"];
+export type OrderPriority = Enums["order_priority"];
+export type OrderCategory = Enums["order_category"];
+export type ConfirmationState = Enums["confirmation_state"];
+export type WorkState = Enums["work_state"];
+
+export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  new: "New",
+  waiting: "Waiting",
+  scheduled: "Scheduled",
+  in_progress: "In progress",
+  completed: "Completed",
+  cancelled: "Cancelled",
+};
+
+export const ORDER_PRIORITY_LABELS: Record<OrderPriority, string> = {
+  urgent: "Urgent",
+  high: "High",
+  normal: "Normal",
+  low: "Low",
+};
+
+export const ORDER_CATEGORY_LABELS: Record<OrderCategory, string> = {
+  service: "Service",
+  installation: "Installation",
+  breakdown: "Breakdown",
+  inspection: "Inspection",
+  administration: "Administration",
+};
+
+export const CONFIRMATION_LABELS: Record<ConfirmationState, string> = {
+  pending: "Pending",
+  accepted: "Accepted",
+  decline_requested: "Decline requested",
+};
+
+export const WORK_STATE_LABELS: Record<WorkState, string> = {
+  not_started: "Not started",
+  working: "Working",
+  on_break: "On break",
+  finished: "Finished",
+};
+
+export const ORDER_STATUSES = Object.keys(ORDER_STATUS_LABELS) as OrderStatus[];
+export const ORDER_PRIORITIES = Object.keys(ORDER_PRIORITY_LABELS) as OrderPriority[];
+export const ORDER_CATEGORIES = Object.keys(ORDER_CATEGORY_LABELS) as OrderCategory[];
+
+/** Estimated duration choices: 15 minutes to 8 hours in 15-minute steps (decision 17). */
+export const DURATION_OPTIONS: { value: number; label: string }[] = Array.from(
+  { length: 32 },
+  (_, index) => {
+    const minutes = (index + 1) * 15;
+    return { value: minutes, label: formatDuration(minutes * 60) };
+  },
+);
 
 /** The field names `update_company` reports in `details.changed_fields`. */
 export const COMPANY_FIELDS = [

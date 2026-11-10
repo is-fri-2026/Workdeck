@@ -84,10 +84,11 @@ TypeScript is pinned because the npm `latest` version (7.0.2) is outside the ran
 | Components | shadcn/ui | CLI 4.x | Shared UI components |
 | Icons | `lucide-react` | 1.x | Outline icons (`docs/Design.md` section 6.1) |
 | Calendar | `react-big-calendar` | 1.20 | Manager calendar |
+| Charts | shadcn/ui Chart on `recharts` | 3.x | Technician weekly charts (A-34) |
 | Font | Inter through `next/font` | | With the `latin` and `latin-ext` subsets |
 | Lint | ESLint with `eslint-config-next` | 16.4 | `pnpm lint` |
 
-The web app has no chart library, because MGR-1 to MGR-3 show plain values.
+Charts on the web use the shadcn/ui Chart component, which wraps `recharts`. Metric cards that show plain values (MGR-1 to MGR-3) use no chart.
 
 ### 2.3 Mobile
 
@@ -274,8 +275,11 @@ Route groups in `apps/web/src/app/` separate the roles: `(auth)`, `(admin)`, and
 | `/change-password` | `(auth)` | Any web account with a temporary password. Every other page sends such an account here first. | Task 002 |
 | `/admin`, `/admin/companies/[id]`, `/admin/managers`, `/admin/activity` | `(admin)` | System administrator | Task 002 |
 | `/dashboard` | `(manager)` | Manager. A placeholder until the manager task. | Task 002 |
+| `/team` | `(manager)` | Manager. Technician cards with search and filters. | Task 003 |
+| `/team/[id]` | `(manager)` | Manager. Technician profile, stats, recent orders, weekly charts, Assign work order, and account actions. A technician of another company, a deactivated one, or an unknown ID is a 404. | Task 004 |
+| `/team/[id]/orders` | `(manager)` | Manager. All orders of one technician with filters. | Task 004 |
 
-Admin list filters live in the URL (`q`, `manager`, `status`, `company`, `action`, `page`), so they survive a reload.
+Admin list filters live in the URL (`q`, `manager`, `status`, `company`, `action`, `page`), so they survive a reload. The same holds for the manager screens: `/team` uses `q`, `status`, `specialization` and `page`. `/team/[id]` uses `week` (the Monday as `YYYY-MM-DD`). `/team/[id]/orders` uses `q`, `status`, `priority`, `category`, `from`, `to` (appointment dates, `YYYY-MM-DD`) and `page`.
 
 ### 7.2 Sessions and access
 

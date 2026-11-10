@@ -1,6 +1,6 @@
 /**
- * create-account: the administrator adds a manager to an existing company
- * (ADM-3). The manager task extends it to technicians.
+ * create-account: the administrator adds a manager, or a manager adds a
+ * technician (ADM-3, A-32). The role in the body picks the branch.
  */
 import { withSupabase } from "npm:@supabase/server@1";
 import { cleanupDetails, deleteUsers } from "../_shared/accounts.ts";
@@ -27,10 +27,12 @@ export default {
       const actorId = ctx.userClaims!.id;
       const admin = ctx.supabaseAdmin;
 
-      // 1. Rights, the company, and the manager limit, before any Auth user exists.
+      const role = input.role;
+
+      // 1. Rights check before any Auth user exists.
       const { error: checkError } = await admin.rpc("account_assert_can_create", {
         p_actor_id: actorId,
-        p_role: "manager",
+        p_role: role,
         p_company_id: input.company_id,
         p_count: 1,
       });
@@ -50,15 +52,16 @@ export default {
       }
       const userId = data.user.id;
 
-      // 3. The profile and the log entry. The limit is checked again under a lock.
+      // 3. The profile and the log entry.
       const { error: profileError } = await admin.rpc("account_create_profile", {
         p_actor_id: actorId,
         p_user_id: userId,
-        p_role: "manager",
+        p_role: role,
         p_company_id: input.company_id,
         p_full_name: input.full_name,
         p_email: input.email,
         p_phone: input.phone,
+        p_specializations: role === "technician" ? input.specializations : undefined,
       });
       if (profileError) {
         const leftover = await deleteUsers(admin, [userId]);
@@ -67,7 +70,6 @@ export default {
         return errorResponse(code, cleanupDetails(leftover));
       }
 
-      // The password leaves this function once, in this response.
       return json({
         user_id: userId,
         full_name: input.full_name,

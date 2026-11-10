@@ -67,9 +67,36 @@ export const createCompanyBody = z
     { message: "Each manager needs a different email." },
   );
 
-export const createAccountBody = managerInput.extend({
+const specialization = z.string().trim().min(1).max(50);
+
+const specializations = z
+  .array(specialization)
+  .min(1)
+  .max(3)
+  .refine(
+    (items) =>
+      new Set(items.map((s) => s.toLowerCase())).size === items.length,
+    { message: "Specializations must be unique (ignoring letter case)." },
+  );
+
+const managerAccountBody = managerInput.extend({
+  role: z.literal("manager").default("manager"),
   company_id: z.uuid(),
 });
+
+const technicianAccountBody = z.object({
+  role: z.literal("technician"),
+  company_id: z.uuid(),
+  full_name: text(100),
+  email,
+  phone: optionalPhone,
+  specializations,
+});
+
+export const createAccountBody = z.discriminatedUnion("role", [
+  managerAccountBody,
+  technicianAccountBody,
+]);
 
 export const userIdBody = z.object({
   user_id: z.uuid(),

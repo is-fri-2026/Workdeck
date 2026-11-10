@@ -1,6 +1,7 @@
 "use client";
 
-import { ChevronDown, LogOut } from "lucide-react";
+import { ChevronDown, LogOut, Settings } from "lucide-react";
+import Link from "next/link";
 import { useRef } from "react";
 import {
   DropdownMenu,
@@ -16,11 +17,12 @@ type UserMenuProps = {
   name: string;
   email: string;
   roleLabel: string;
+  profileHref?: string;
   className?: string;
 };
 
 /** The signed-in user on the navy header, with Sign out. */
-export function UserMenu({ name, email, roleLabel, className }: UserMenuProps) {
+export function UserMenu({ name, email, roleLabel, profileHref, className }: UserMenuProps) {
   const signOutForm = useRef<HTMLFormElement>(null);
 
   return (
@@ -53,6 +55,12 @@ export function UserMenu({ name, email, roleLabel, className }: UserMenuProps) {
             <p className="truncate text-xs text-muted-foreground">{email}</p>
           </div>
           <DropdownMenuSeparator />
+          {profileHref && (
+            <DropdownMenuItem className="h-9 cursor-pointer px-2" render={<Link href={profileHref} />}>
+              <Settings aria-hidden="true" />
+              Profile settings
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             className="h-9 cursor-pointer px-2"
             onClick={() => signOutForm.current?.requestSubmit()}
