@@ -206,7 +206,7 @@ The root also holds `tsx`, `vitest`, `typescript`, and `@supabase/supabase-js` a
 
 Rules for Expo in pnpm:
 
-- Keep pnpm's default isolated installs, which Expo supports from SDK 54. Use `nodeLinker: hoisted` only if a native build or module resolution fails, and record the reason here.
+- Installs use `nodeLinker: hoisted`, set in `pnpm-workspace.yaml`. Reason (2026-11-09): with pnpm's isolated installs, the Android build failed on Windows in the C++ build of `react-native-worklets` with `ninja: error: manifest 'build.ninja' still dirty after 100 tries`. The `.pnpm/<name>@<version>_<hash>/node_modules/` folders pushed CMake file paths to 291 characters, and the ninja 1.10.2 bundled with CMake 3.22.1 cannot read paths over 260 characters, even with Windows long paths enabled. Hoisting removes about 80 characters from each path. After pulling this change, delete every `node_modules` folder and run `pnpm install` once.
 - Use `expo/metro-config` with no manual `watchFolders`, because Expo configures Metro for monorepos.
 - Each app must resolve one copy of React. The mobile app must also resolve one copy of React Native, which `pnpm why --depth=10 react-native` confirms.
 - Web and mobile can differ in React patch version and Tailwind major version, because each app has its own dependencies.
@@ -384,14 +384,14 @@ The whole system uses `Europe/Ljubljana` with weeks starting on Monday (A-17).
 **Hermes:** `@date-fns/tz` requires FormatJS polyfills on Hermes. These are the first imports in `app/_layout.tsx`, in this order:
 
 ```ts
-import '@formatjs/intl-getcanonicallocales/polyfill'
-import '@formatjs/intl-locale/polyfill'
-import '@formatjs/intl-pluralrules/polyfill'
-import '@formatjs/intl-numberformat/polyfill'
-import '@formatjs/intl-numberformat/locale-data/en'
-import '@formatjs/intl-datetimeformat/polyfill'
-import '@formatjs/intl-datetimeformat/locale-data/en'
-import '@formatjs/intl-datetimeformat/add-golden-tz'
+import '@formatjs/intl-getcanonicallocales/polyfill.js'
+import '@formatjs/intl-locale/polyfill.js'
+import '@formatjs/intl-pluralrules/polyfill.js'
+import '@formatjs/intl-numberformat/polyfill.js'
+import '@formatjs/intl-numberformat/locale-data/en.js'
+import '@formatjs/intl-datetimeformat/polyfill.js'
+import '@formatjs/intl-datetimeformat/locale-data/en.js'
+import '@formatjs/intl-datetimeformat/add-golden-tz.js'
 ```
 
 ## 12. Environments, limits, and secrets

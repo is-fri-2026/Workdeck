@@ -1,0 +1,34 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Light tokens mirror apps/web/src/app/globals.css (Design.md 2.1).
+   Values are HSL channels so Tailwind can apply opacity; source hex in comments. */
+@layer base {
+  :root {
+    --background: 210 40% 98%; /* #f8fafc */
+    --foreground: 222 47% 11%; /* #0f172a */
+    --card: 0 0% 100%; /* #ffffff */
+    --card-foreground: 222 47% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+    --primary: 221 83% 53%; /* #2563eb */
+    --primary-foreground: 0 0% 100%;
+    --secondary: 210 40% 96%; /* #f1f5f9 */
+    --secondary-foreground: 222 47% 11%;
+    --muted: 210 40% 96%;
+    --muted-foreground: 215 19% 35%; /* #475569 */
+    --accent: 210 40% 96%;
+    --accent-foreground: 222 47% 11%;
+    --destructive: 0 72% 51%; /* #dc2626 */
+    --destructive-foreground: 0 0% 100%;
+    --border: 214 32% 91%; /* #e2e8f0 */
+    --input: 213 27% 84%; /* #cbd5e1 */
+    --ring: 221 83% 53%;
+    --radius: 0.5rem;
+    --brand-hover: 224 76% 48%; /* #1d4ed8 */
+    --brand-tint: 214 100% 97%; /* #eff6ff */
+    --navy: 222 47% 11%; /* #0f172a */
+    --subtle-foreground: 215 20% 65%; /* #94a3b8 */
+  }
+}
