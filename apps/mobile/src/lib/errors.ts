@@ -21,6 +21,7 @@ export const errorMessages = {
   invalidInput: 'Use between 8 and 72 characters.',
   notAuthorized: "Your password can't be changed right now. Sign in again.",
   ordersLoadFailed: "We couldn't load your work orders.",
+  statisticsLoadFailed: "We couldn't load your statistics.",
 } as const;
 
 export type SignOutReason = 'deactivated' | 'not_technician' | 'no_profile';

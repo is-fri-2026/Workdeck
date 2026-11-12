@@ -34,11 +34,17 @@ export function OrdersEmpty({ message = 'No work orders today' }: { message?: st
   );
 }
 
-export function OrdersError({ onRetry }: { onRetry: () => void }) {
+export function OrdersError({
+  onRetry,
+  message = errorMessages.ordersLoadFailed,
+}: {
+  onRetry: () => void;
+  message?: string;
+}) {
   return (
     <View className="items-center gap-4 px-6 py-12">
       <Icon as={TriangleAlert} size={32} className="text-subtle-foreground" />
-      <Text className="text-center text-base text-navy">{errorMessages.ordersLoadFailed}</Text>
+      <Text className="text-center text-base text-navy">{message}</Text>
       <Button className="h-12 rounded-lg px-8" onPress={onRetry}>
         <Text className="text-base font-semibold">Try again</Text>
       </Button>

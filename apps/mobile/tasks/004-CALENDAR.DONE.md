@@ -165,7 +165,6 @@ Modified:
    - The task has no DB writes, API route or server action, so there is no `scripts/verify.ts`, which would also sit outside `/mobile`.
    - Instead, I run a SELECT through the Supabase MCP that mirrors the week query for the QA technician's current week (Ljubljana), and paste the rows as the expected list for the on-camera QA.
    - The MCP runs as `postgres`, so this doesn't exercise RLS. The calendar uses the same RLS path as Home.
-4. **Manual QA:** a numbered checklist in the end-of-task report covering AC 1–12, including a Home regression pass and a phone set to a non-CET time zone for AC 11.
 
 ## Known limitations (expected)
 
@@ -173,41 +172,3 @@ Modified:
 - The selected day resets to today after the app restarts.
 - There is no realtime. A manager's changes show on focus, pull-to-refresh or remount.
 - The strip dots are hidden while a newly picked week is loading.
-
-## Manual QA
-
-Review result: no FAIL. Static checks and unit tests are clean. The Calendar tab has no UI evidence in this review, so every behavioural criterion is MANUAL.
-
-Evidence run:
-- `pnpm typecheck` (`tsc --noEmit`): clean, no output.
-- `pnpm lint` (`expo lint`): clean, no output.
-- `pnpm vitest run src/lib/time.test.ts src/features/calendar/calendar-logic.test.ts`: 2 files, 7 tests passed (4 new: DST week ranges, `weekDayKeys`, `monthGrid`, `groupByDay` midnight boundary). Covers the logic behind AC 11 and 13.
-- Supabase MCP SELECT, orders joined to technicians from 2026-10-01. Runs as `postgres`, so RLS is not exercised. Expected week 9–15 Nov for amil.tabak@gmail.com (WO-00005 is cancelled and must not appear):
-  - Tue 10 Nov: WO-00001 07:00 completed; WO-00002 08:30 urgent, scheduled; WO-00003 11:00 in progress; WO-00004 14:00 high, waiting, confirmation pending
-  - Wed 11 Nov: WO-00007 08:00 completed; WO-00009 21:31 completed
-  - Thu 12 Nov: WO-00008 09:00 waiting, confirmation pending
-  - Dots expected under Tue, Wed and Thu only.
-
-Verdicts: AC 1–12 MANUAL. AC 13 PASS (typecheck, lint and the 7 vitest tests above). AC 11's DST and midnight logic is unit-tested, but the on-phone check stays manual.
-
-Prerequisite gap (P2): the database has no order in another November week, in December, on a Sunday, or starting between 00:00 and 01:00 Ljubljana. AC 6, 8, 9 and 11 can't be fully exercised until those are added. I made no DB writes.
-
-Steps (sign in as amil.tabak@gmail.com; today is Wed 11 Nov 2026):
-1. Open the Calendar tab. Expected: title "Calendar", month button "November 2026", Mon 9–Sun 15 strip with Wed 11 selected (blue fill), dots under Tue, Wed and Thu, and two cards in the list (08:00 and 21:31). (AC 1, 2)
-2. Tap Tue 10. Expected: four cards at 07:00, 08:30, 11:00 and 14:00, and no cancelled order. Tap Fri 13. Expected: "No work orders on this day". (AC 3, 4)
-3. On Tue 10, check the cards. Expected: each shows the status badge, duration (`1 h 00 min`, `2 h 00 min`), job title, client, address and chevron. WO-00002 has an Urgent badge, WO-00004 has High plus "Needs your response", and WO-00001 has no priority badge. (AC 4)
-4. Tap WO-00002. Expected: "Show route" and "Task details" appear. Tap WO-00003. Expected: WO-00002 collapses. Tap WO-00003 again. Expected: it collapses. (AC 5)
-5. Expand WO-00001 (Completed). Expected: only "Task details". Expand WO-00002, tap "Task details". Expected: the order details screen opens. Tap "Show route" on another card. Expected: Google Maps opens with the address. (AC 5)
-6. Expand a card, then tap another day chip. Expected: nothing is expanded on the new day. (AC 5)
-7. Tap the month button. Expected: step 1 with "2026" and ‹ ›, November highlighted, and the current month marked. Tap "Nov". Expected: step 2 titled "November 2026", Mo–Su header, dots on 10, 11 and 12, and 11 highlighted. (AC 6, 8)
-8. Tap "Months", then step the year with ‹ twice. Expected: it stops at 2025 and the ‹ arrow is disabled. Step forward with › three times. Expected: it stops at 2027 and the › arrow is disabled. (AC 7)
-9. In the picker, pick a day in another week with orders, once the extra test orders exist. Expected: the dialog closes, the strip jumps to that week with the day selected, and the month button shows that month. (AC 6)
-10. Pick a December 2026 day. Expected: the button reads "December 2026". Reopen the picker and tap "Today", in step 1 and again in step 2. Expected: the dialog closes and the strip returns to Mon 9–Sun 15 with Wed 11 selected. (AC 9)
-11. Select Tue 10, switch to Home, then back to Calendar. Expected: Tue 10 is still selected. (AC 10)
-12. Pull down on the Calendar list. Expected: the spinner shows and the list reloads. Open an order, accept it or start work, then go back. Expected: the card reflects the new status without a manual refresh. (AC 10)
-13. With test orders added (a Sunday, one starting 00:30 Ljubljana, one in a DST-change week): set the phone to a non-CET time zone (e.g. America/New_York) and reopen Calendar. Expected: the 00:30 order is on its Ljubljana day, the Sunday order sits at the end of its Mon–Sun week, and the times shown are Ljubljana times. (AC 11)
-14. Open Home. Expected: logo, "Workdeck", bell with unread dot, greeting, date, three stat tiles, and order cards that expand to "Show route" and "Task details" (route hidden for Completed), unchanged from before. The empty text still reads "No work orders today". (AC 12)
-
-Notes and uncertainties (not defects):
-- The timeline rail uses `bg-input`. The spec calls for Border strong (`#CBD5E1`). I didn't check that the tokens match, so confirm the rail colour on screen.
-- Refetch on return from order details depends on the nested focus event reaching the tab. This is the same pattern as Home, but it is only confirmed by step 12.

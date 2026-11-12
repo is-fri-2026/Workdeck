@@ -959,6 +959,21 @@ export type Database = {
           technician_count: number
         }[]
       }
+      get_my_statistics: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          average_work_seconds: number
+          completed_orders: number
+          work_seconds: number
+        }[]
+      }
+      get_my_weekly_completed: {
+        Args: { p_weeks?: number }
+        Returns: {
+          completed_orders: number
+          week_start: string
+        }[]
+      }
       get_order_team: {
         Args: { p_order_id: string }
         Returns: {

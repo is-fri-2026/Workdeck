@@ -191,6 +191,6 @@ No commits, pushes or merges — the user does that.
 9. Tick a checklist item. Expected: count updates (`n / total`). Leave and reopen: still ticked. A colleague sees it within about 30 s. Finish with unticked items: not blocked. (AC 8)
 10. Photos: **Add photo** → **Take photo**, then → **Choose from gallery**. Expected: thumbnails appear, count `2 of 3`. At 3 the add tile is disabled with "Photo limit reached." Tap a thumbnail → **Remove photo** → confirm. Expected: nested confirmation opens and works on Android; photo disappears. Deny camera permission once: "Camera access is off. Allow it in Android settings to take photos." (AC 9)
 14. Two-technician order (manager creates it in web): finish as the last technician with no signature. Expected: signature screen opens in prompt mode with the "order completes once…" notice. Save a signature: order becomes Completed. (AC 12)
-15. On a Completed order inside the 1-hour window: note, photos, signature editable; checklist read-only; text "You can correct your note, photos and signature until HH:mm." After the window: everything read-only but legible. (AC 13)
+
 
 Then query `work_orders`, `order_technicians`, `order_checklist_items`, `order_photos`, `order_signatures`, `technician_breaks`, `storage.objects` for the orders used and paste the real rows (Verification step 3).

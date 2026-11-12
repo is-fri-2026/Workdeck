@@ -9,3 +9,6 @@ nodeLinker: hoisted
 allowBuilds:
   sharp: false
   unrs-resolver: false
+
+minimumReleaseAgeExclude:
+  - expo-linear-gradient@58.0.4
