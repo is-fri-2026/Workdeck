@@ -1,4 +1,4 @@
-[STATUS: QA]
+[STATUS: DONE]
 
 # 005: Statistics tab (TEC-13)
 

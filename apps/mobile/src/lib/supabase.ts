@@ -17,6 +17,9 @@ if (!url || !publishableKey) {
   );
 }
 
+export const supabaseUrl: string = url;
+export const supabasePublishableKey: string = publishableKey;
+
 // Encrypted persisted session (Tech.md 8.2).
 export const supabase = createClient<Database>(url, publishableKey, {
   auth: {

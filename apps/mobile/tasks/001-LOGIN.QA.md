@@ -1,4 +1,4 @@
-[STATUS: TODO]
+[STATUS: QA]
 
 # 001 — Login (technician sign-in)
 

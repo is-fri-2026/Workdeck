@@ -1,4 +1,4 @@
-[STATUS: TODO]
+[STATUS: DONE]
 
 # 004 — Calendar (technician weekly calendar)
 

@@ -22,6 +22,13 @@ export const errorMessages = {
   notAuthorized: "Your password can't be changed right now. Sign in again.",
   ordersLoadFailed: "We couldn't load your work orders.",
   statisticsLoadFailed: "We couldn't load your statistics.",
+  currentPasswordRequired: 'Enter your current password.',
+  wrongPassword: 'Your current password is incorrect.',
+  sameAsCurrentPassword: "Choose a password that's different from your current one.",
+  newEmailRequired: 'Enter a new email address.',
+  sameEmail: 'This is already your email address.',
+  emailInUse: 'This email is already in use.',
+  profileLoadFailed: "We couldn't load your details.",
 } as const;
 
 export type SignOutReason = 'deactivated' | 'not_technician' | 'no_profile';
@@ -73,6 +80,46 @@ export function changePasswordErrorMessage(code: string | null, networkFailure =
       return errorMessages.weakPassword;
     case 'invalid_input':
       return errorMessages.invalidInput;
+    case 'not_authorized':
+      return errorMessages.notAuthorized;
+    default:
+      return errorMessages.generic;
+  }
+}
+
+// Maps a Supabase Auth error from a signed-in password change (profile tab).
+export function ownPasswordErrorMessage(error: ErrorLike): string {
+  if (isNetworkError(error)) return errorMessages.network;
+  switch (error.code) {
+    case 'same_password':
+      return errorMessages.sameAsCurrentPassword;
+    case 'weak_password':
+      return errorMessages.weakPassword;
+    case 'current_password_mismatch':
+    case 'current_password_required':
+    case 'invalid_credentials':
+      return errorMessages.wrongPassword;
+    case 'over_request_rate_limit':
+      return errorMessages.rateLimited;
+    default:
+      return errorMessages.generic;
+  }
+}
+
+// Maps the stable `{ code }` returned by the change-email Edge Function.
+export function changeEmailErrorMessage(code: string | null, networkFailure = false): string {
+  if (networkFailure) return errorMessages.network;
+  switch (code) {
+    case 'wrong_password':
+      return errorMessages.wrongPassword;
+    case 'same_email':
+      return errorMessages.sameEmail;
+    case 'email_exists':
+      return errorMessages.emailInUse;
+    case 'rate_limited':
+      return errorMessages.rateLimited;
+    case 'invalid_input':
+      return errorMessages.emailInvalid;
     case 'not_authorized':
       return errorMessages.notAuthorized;
     default:

@@ -7,6 +7,8 @@ export default function MainLayout() {
       <Stack.Screen name="orders/[id]/index" />
       <Stack.Screen name="orders/[id]/signature" />
       <Stack.Screen name="notifications" />
+      <Stack.Screen name="account/change-password" />
+      <Stack.Screen name="account/change-email" />
     </Stack>
   );
 }

@@ -41,3 +41,9 @@ export const confirmationLabels: Record<Enums['confirmation_state'], string> = {
   accepted: 'Accepted',
   decline_requested: 'Decline requested',
 };
+
+export const roleLabels: Record<Enums['app_role'], string> = {
+  system_admin: 'System administrator',
+  manager: 'Manager',
+  technician: 'Technician',
+};

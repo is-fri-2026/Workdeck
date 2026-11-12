@@ -1,4 +1,4 @@
-[STATUS: QA]
+[STATUS: DONE]
 
 # 002 — Technician Dashboard (Home tab)
 
