@@ -22,15 +22,21 @@ import { DIALOG_SURFACE } from "./styles";
 const UNEXPECTED = "Something went wrong. Try again.";
 
 export type ConfirmActionProps = {
-  trigger: React.ReactNode;
-  triggerClassName: string;
-  triggerVariant: "outline" | "destructive";
+  /** Left out when another control opens the dialog through `open`. */
+  trigger?: React.ReactNode;
+  triggerClassName?: string;
+  triggerVariant?: "outline" | "destructive";
   title: string;
   description: string;
   confirmLabel: string;
   confirmClassName: string;
   /** Returns an error message, or null when the action succeeded. */
   onConfirm: () => Promise<string | null>;
+  /** The button that closes the dialog without acting. Defaults to "Cancel". */
+  cancelLabel?: string;
+  /** Controlled use, such as a menu item that opens the dialog. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 };
 
 /** An action that asks first, and shows its error in the dialog (Design.md 5.1). */
@@ -43,8 +49,16 @@ export function ConfirmAction({
   confirmLabel,
   confirmClassName,
   onConfirm,
+  cancelLabel = "Cancel",
+  open: controlledOpen,
+  onOpenChange,
 }: ConfirmActionProps) {
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = controlledOpen ?? ownOpen;
+  const setOpen = (next: boolean) => {
+    setOwnOpen(next);
+    onOpenChange?.(next);
+  };
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -73,9 +87,11 @@ export function ConfirmAction({
         setError(null);
       }}
     >
-      <AlertDialogTrigger render={<Button variant={triggerVariant} className={triggerClassName} />}>
-        {trigger}
-      </AlertDialogTrigger>
+      {trigger && (
+        <AlertDialogTrigger render={<Button variant={triggerVariant} className={triggerClassName} />}>
+          {trigger}
+        </AlertDialogTrigger>
+      )}
       <AlertDialogContent className={cn(DIALOG_SURFACE, "gap-5 p-6 data-[size=default]:max-w-md")}>
         <AlertDialogHeader>
           <AlertDialogTitle className="text-lg font-semibold wrap-anywhere">{title}</AlertDialogTitle>
@@ -89,7 +105,7 @@ export function ConfirmAction({
         )}
         <AlertDialogFooter className="-mx-6 -mb-6 rounded-b-2xl px-6 py-4">
           <AlertDialogCancel className="h-10 bg-card px-4" disabled={pending}>
-            Cancel
+            {cancelLabel}
           </AlertDialogCancel>
           <Button type="button" className={confirmClassName} disabled={pending} onClick={confirm}>
             {pending && <Spinner data-icon="inline-start" />}

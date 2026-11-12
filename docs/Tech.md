@@ -278,8 +278,9 @@ Route groups in `apps/web/src/app/` separate the roles: `(auth)`, `(admin)`, and
 | `/team` | `(manager)` | Manager. Technician cards with search and filters. | Task 003 |
 | `/team/[id]` | `(manager)` | Manager. Technician profile, stats, recent orders, weekly charts, Assign work order, and account actions. A technician of another company, a deactivated one, or an unknown ID is a 404. | Task 004 |
 | `/team/[id]/orders` | `(manager)` | Manager. All orders of one technician with filters. | Task 004 |
+| `/orders` | `(manager)` | Manager. All company orders with status filters, search and a date range. A selected order opens in a details panel (beside the list from 1280 px, a sheet below), with edit and cancel. | Task 005 |
 
-Admin list filters live in the URL (`q`, `manager`, `status`, `company`, `action`, `page`), so they survive a reload. The same holds for the manager screens: `/team` uses `q`, `status`, `specialization` and `page`. `/team/[id]` uses `week` (the Monday as `YYYY-MM-DD`). `/team/[id]/orders` uses `q`, `status`, `priority`, `category`, `from`, `to` (appointment dates, `YYYY-MM-DD`) and `page`.
+Admin list filters live in the URL (`q`, `manager`, `status`, `company`, `action`, `page`), so they survive a reload. The same holds for the manager screens: `/team` uses `q`, `status`, `specialization` and `page`. `/team/[id]` uses `week` (the Monday as `YYYY-MM-DD`). `/team/[id]/orders` uses `q`, `status`, `priority`, `category`, `from`, `to` (appointment dates, `YYYY-MM-DD`) and `page`. `/orders` uses `q`, `status`, `from`, `to`, `page` and `order` (the ID of the order open in the details panel).
 
 ### 7.2 Sessions and access
 
