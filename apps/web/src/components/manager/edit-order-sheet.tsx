@@ -2,7 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleCheck, Pencil } from "lucide-react";
-import { unstable_rethrow } from "next/navigation";
+import { unstable_rethrow, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { updateWorkOrder } from "@/app/(manager)/orders/actions";
@@ -29,11 +29,23 @@ type EditOrderSheetProps = {
   technicians: PickerTechnician[];
   /** False once work has started (A-7). */
   canEditTechnicians: boolean;
+  /** Opens the sheet on the first render, for `?edit=1` (A-45). */
+  defaultOpen?: boolean;
 };
 
 /** Edit order: the shared form, prefilled, in a right-side sheet (MGR-8). */
-export function EditOrderSheet({ orderId, orderCode, order, technicians, canEditTechnicians }: EditOrderSheetProps) {
-  const [open, setOpen] = useState(false);
+export function EditOrderSheet({
+  orderId,
+  orderCode,
+  order,
+  technicians,
+  canEditTechnicians,
+  defaultOpen = false,
+}: EditOrderSheetProps) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const [open, setOpen] = useState(defaultOpen);
   const [formError, setFormError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
@@ -53,6 +65,13 @@ export function EditOrderSheet({ orderId, orderCode, order, technicians, canEdit
       setSaved(false);
     }
     setOpen(next);
+    // Closing drops `edit` from the URL, so a reload does not open the sheet again.
+    if (!next && searchParams.has("edit")) {
+      const params = new URLSearchParams(searchParams.toString());
+      params.delete("edit");
+      const query = params.toString();
+      router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    }
   }
 
   const onSubmit = handleSubmit(async (values) => {

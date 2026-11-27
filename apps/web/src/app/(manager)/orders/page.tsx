@@ -1,4 +1,6 @@
+import { X } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { ButtonLink } from "@/components/admin/button-link";
@@ -14,9 +16,18 @@ import { OrderStatusTabs } from "@/components/manager/order-status-tabs";
 import { TeamPagination } from "@/components/manager/team-pagination";
 import { WorkOrdersTable, type WorkOrderRow } from "@/components/manager/work-orders-table";
 import { requireRole } from "@/lib/auth";
-import { ORDER_STATUSES, type OrderStatus } from "@/lib/labels";
+import {
+  ORDER_PRIORITIES,
+  ORDER_PRIORITY_LABELS,
+  ORDER_STATUSES,
+  ORDER_STATUS_GROUPS,
+  ORDER_STATUS_GROUP_NAMES,
+  type OrderPriority,
+  type OrderStatus,
+  type OrderStatusGroup,
+} from "@/lib/labels";
 import { createClient } from "@/lib/supabase/server";
-import { dayStartIso, nextDayStartIso, todayString } from "@/lib/time";
+import { dayStartIso, formatDate, nextDayStartIso, todayString } from "@/lib/time";
 import { loadOrderDetails } from "./order-details";
 
 type Props = {
@@ -24,6 +35,10 @@ type Props = {
 };
 
 const PAGE_SIZE = 10;
+
+/** A single status, or one of the Open and Active groups (A-44). */
+type StatusFilter = OrderStatus | OrderStatusGroup;
+const STATUS_FILTERS: readonly StatusFilter[] = [...ORDER_STATUSES, ...ORDER_STATUS_GROUP_NAMES];
 
 export const metadata: Metadata = {
   title: "Work orders · Workdeck",
@@ -43,6 +58,10 @@ function dayParam(raw: string | string[] | undefined): string {
   return dayStartIso(value) ? value : "";
 }
 
+function isGroup(status: StatusFilter): status is OrderStatusGroup {
+  return (ORDER_STATUS_GROUP_NAMES as readonly string[]).includes(status);
+}
+
 /** A link to /orders that keeps only the parameters that have a value. */
 function ordersHref(values: Record<string, string | number | undefined>): string {
   const params = new URLSearchParams();
@@ -59,26 +78,31 @@ export default async function OrdersPage({ searchParams }: Props) {
   const supabase = await createClient();
 
   const search = param(query.q).trim();
-  const status = oneOf<OrderStatus>(param(query.status), ORDER_STATUSES);
+  const status = oneOf<StatusFilter>(param(query.status), STATUS_FILTERS);
+  const priority = oneOf<OrderPriority>(param(query.priority), ORDER_PRIORITIES);
   const from = dayParam(query.from);
   const to = dayParam(query.to);
+  const finished = dayParam(query.finished);
   const page = Math.max(1, parseInt(param(query.page) || "1", 10) || 1);
   const orderParam = param(query.order);
   const selectedId = z.uuid().safeParse(orderParam).success ? orderParam : undefined;
+  const openEdit = param(query.edit) === "1";
 
+  const p_statuses = status ? (isGroup(status) ? [...ORDER_STATUS_GROUPS[status]] : [status]) : undefined;
   const p_from = from ? dayStartIso(from) : undefined;
   const p_to = to ? nextDayStartIso(to) : undefined;
+  const p_finished_from = finished ? dayStartIso(finished) : undefined;
+  const p_finished_to = finished ? nextDayStartIso(finished) : undefined;
+  const filters = { p_search: search || undefined, p_priority: priority, p_from, p_to, p_finished_from, p_finished_to };
 
   const [ordersResult, countsResult, techniciansResult, details] = await Promise.all([
     supabase.rpc("get_work_orders", {
-      p_search: search || undefined,
-      p_status: status,
-      p_from,
-      p_to,
+      ...filters,
+      p_statuses,
       p_limit: PAGE_SIZE,
       p_offset: (page - 1) * PAGE_SIZE,
     }),
-    supabase.rpc("get_work_order_counts", { p_search: search || undefined, p_from, p_to }),
+    supabase.rpc("get_work_order_counts", filters),
     supabase
       .from("profiles")
       .select("id, full_name")
@@ -89,10 +113,13 @@ export default async function OrdersPage({ searchParams }: Props) {
     selectedId ? loadOrderDetails(selectedId) : Promise.resolve(null),
   ]);
 
+  // The values every link keeps. Changing a filter starts again at page 1.
+  const kept = { q: search, status, priority, from, to, finished };
+
   const orders = ordersResult.data ?? [];
   // A page past the end, such as after a filter narrowed the list, starts over.
   if (orders.length === 0 && page > 1) {
-    redirect(ordersHref({ q: search, status, from, to, order: orderParam }));
+    redirect(ordersHref({ ...kept, order: orderParam }));
   }
 
   const counts: Partial<Record<OrderStatus, number>> = {};
@@ -103,7 +130,7 @@ export default async function OrdersPage({ searchParams }: Props) {
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
   const firstShown = (currentPage - 1) * PAGE_SIZE + 1;
-  const filtered = Boolean(search || status || from || to);
+  const filtered = Boolean(search || status || priority || from || to || finished);
 
   const rows: WorkOrderRow[] = orders.map((order) => ({
     id: order.id,
@@ -116,10 +143,14 @@ export default async function OrdersPage({ searchParams }: Props) {
     status: order.status,
     priority: order.priority,
     technician_names: order.technician_names,
-    href: ordersHref({ q: search, status, from, to, page: page > 1 ? page : undefined, order: order.id }),
+    href: ordersHref({ ...kept, page: page > 1 ? page : undefined, order: order.id }),
   }));
 
   const panelOpen = orderParam !== "";
+  const tabKeep: Record<string, string> = {};
+  for (const [key, value] of Object.entries({ ...kept, status: undefined, order: orderParam })) {
+    if (value) tabKeep[key] = value;
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -148,15 +179,37 @@ export default async function OrdersPage({ searchParams }: Props) {
                 label: "Search work orders",
                 placeholder: "Search by order ID, job title, client, or address",
               }}
+              selects={[
+                {
+                  param: "priority",
+                  label: "Priority",
+                  value: priority ?? "all",
+                  defaultValue: "all",
+                  options: [
+                    { value: "all", label: "All priorities" },
+                    ...ORDER_PRIORITIES.map((value) => ({ value, label: ORDER_PRIORITY_LABELS[value] })),
+                  ],
+                },
+              ]}
             />
             <OrderDateFilter from={from} to={to} />
           </div>
 
-          <OrderStatusTabs
-            counts={counts}
-            active={status}
-            keep={{ ...(search && { q: search }), ...(from && { from }), ...(to && { to }), ...(orderParam && { order: orderParam }) }}
-          />
+          {finished && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Link
+                href={ordersHref({ ...kept, finished: undefined, order: orderParam })}
+                scroll={false}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-card pr-2 pl-2.5 text-sm font-medium text-foreground tabular-nums outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                Finished on {formatDate(dayStartIso(finished) ?? finished)}
+                <X className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                <span className="sr-only">, remove this filter</span>
+              </Link>
+            </div>
+          )}
+
+          <OrderStatusTabs counts={counts} active={status} keep={tabKeep} />
 
           <section className={SURFACE} aria-label="Work orders">
             {rows.length > 0 ? (
@@ -199,7 +252,12 @@ export default async function OrdersPage({ searchParams }: Props) {
         {panelOpen && (
           <OrderDetailsPane>
             {details ? (
-              <OrderDetailsContent key={details.id} details={details} technicians={technicians} />
+              <OrderDetailsContent
+                key={details.id}
+                details={details}
+                technicians={technicians}
+                openEdit={openEdit}
+              />
             ) : (
               <OrderNotFound />
             )}

@@ -45,6 +45,7 @@ The brief is the source of truth. Anything not in the brief or in the decisions 
 | Online-only mobile use | Offline mode and sync |
 | Manual data entry from an empty system | Seed or sample data |
 | Derived technician availability | Absence and leave management, planned for a later version |
+| AI drafting of a work order from a manager's description, saved only after the manager confirms it | AI that writes data on its own, chat assistants, and AI for technicians |
 
 ## 4. Users and access
 
@@ -185,6 +186,7 @@ Orders cannot be deleted, and an `In progress` order cannot be cancelled.
 | MGR-16 | Calendar | Click an entry to open its order. The calendar has no dragging and no creation; changes are made on the order. |
 | MGR-17 | Notifications | Receive live updates in a notification center. |
 | MGR-18 | Profile | Change their own password and email in profile settings. |
+| MGR-19 | Orders | Describe a job in English and get an AI proposal for the order: the fields, the technicians with a reason, and the appointment. Nothing is saved until the manager creates the order from the proposal, edits it first, or discards it (A-47 to A-56). |
 
 ### 7.3 Technician (Android)
 
@@ -279,6 +281,7 @@ Implementation rules:
 | Mobile delivery | Android APK built with EAS and installed through a link |
 | Push | Expo Push with Firebase Cloud Messaging on Android |
 | Design | Tokens and rules from `docs/design.md`, using the shared component libraries |
+| AI drafting | Google Gemini through the Vercel AI SDK, called from the web server only (A-48, A-56) |
 
 `docs/Tech.md` and `docs/db.md` will hold the detailed technical design and data model.
 
@@ -303,7 +306,7 @@ Ownership of the shared backend is not yet assigned (see section 15).
 ### 12.3 Dependencies
 
 - **Layout prototypes:** an approximate prototype for each feature, supplied by the team before that feature's screens are built.
-- **Service accounts:** Supabase, Vercel, Expo/EAS, Firebase (for Android push), and openrouteservice.
+- **Service accounts:** Supabase, Vercel, Expo/EAS, Firebase (for Android push), openrouteservice, and Google AI Studio (a Gemini API key).
 
 ### 12.4 Proposed build order
 
@@ -353,7 +356,7 @@ These points were not settled in the interview. The team reviewed them on 2026-1
 | --- | --- | --- |
 | A-1 | Manager average | Uses order duration: a whole order runs from the first Start until everyone has finished. |
 | A-2 | Breaks in order duration | Breaks do not reduce order duration, only the personal time of the technician on break. |
-| A-3 | Dashboard numbers | Urgent counts open orders with Urgent priority. Active counts `Waiting`, `Scheduled`, and `In progress`. Completed and average follow a Today/Week/Month selector. |
+| A-3 | Dashboard numbers | Urgent counts open orders (`New`, `Waiting`, `Scheduled`, and `In progress`) with Urgent priority. Active counts `Waiting`, `Scheduled`, and `In progress`. Completed and average cover today, compared with the same time yesterday (A-42). Amended on 2026-11-12: the earlier Today/Week/Month selector was dropped. |
 | A-4 | When work can start | The first Start is available only in `Scheduled`, once everyone has accepted. |
 | A-5 | One clock | A technician can run one clock at a time. |
 | A-6 | Declining after accepting | Allowed until the order is `In progress`. The order returns to `Waiting` until the manager decides. |
@@ -396,6 +399,31 @@ The decisions below come from the scoping of the administrator dashboard (`apps/
 | A-40 | Editing an order | Edit order changes the details, the technicians and the checklist. Technicians are locked once the order is `In progress` (A-7). Only the parts that changed are saved, and technicians get one "Work order updated" notification per saved part. Checklist items that stay keep their ticks. `Completed` and `Cancelled` orders cannot be edited. |
 | A-41 | Cancelling an order | Cancel order is offered only for `New`, `Waiting` and `Scheduled` orders, after a confirmation. The order stays in the list as `Cancelled`, and its technicians get a "Work order cancelled" notification. Orders are never deleted (6.4). |
 
+The decisions below come from the scoping of the manager dashboard (`apps/web/tasks/006-MANAGER-DASHBOARD`), confirmed on 2026-11-12.
+
+| ID | Topic | Decision |
+| --- | --- | --- |
+| A-42 | Dashboard comparison | Completed and average cover today in Ljubljana, from midnight until now. Each is compared with yesterday from midnight until the same clock time, as a percentage change with an arrow. More completed orders and a lower average read as good, the opposite as bad. The comparison is hidden when yesterday has no completed orders in that window, or when today has no average. Urgent and active have no comparison, because past states are not stored. |
+| A-43 | Dashboard mini charts | The completed and average cards show a small bar chart of the last 7 days, today included and highlighted, grouped by the `finished_at` day (A-17). Urgent and active have no 7-day chart, because past states are not stored (A-42). Instead they split the orders they count right now by status, one row per status with a bar for its share and the count: urgent shows `New`, `Waiting`, `Scheduled`, and `In progress`, and active shows `Waiting`, `Scheduled`, and `In progress`. Amended on 2026-11-12. |
+| A-44 | Dashboard links | Each card opens `/orders` filtered to the orders it counts: urgent opens the open urgent orders, active opens the active orders, and completed and average open the orders completed today. `/orders` gains a priority filter, a filter by finish day, and two extra status tabs: Open (`New`, `Waiting`, `Scheduled`, `In progress`) and Active (`Waiting`, `Scheduled`, `In progress`). |
+| A-45 | Active orders on the dashboard | The dashboard lists up to 5 active orders with an appointment today, earliest first, with the order ID, client and address, technicians, job title and category, priority and status. A row opens the order on `/orders`. Its menu offers View, Edit (on `/orders`), and Cancel for orders that have not started (A-41). View all opens the same filter on `/orders`. |
+| A-46 | Dashboard header and workload | The header greets the manager by first name for the time of day in Ljubljana and shows today's date. New work order opens the same form as on `/orders`. The workload section (MGR-3) is left for a later task and never shows a percentage score. |
+
+The decisions below come from the scoping of AI order drafting (`apps/web/tasks/007-AI-INTEGRATION`), confirmed on 2026-11-27.
+
+| ID | Topic | Decision |
+| --- | --- | --- |
+| A-47 | Where AI drafting is offered | Wherever the Create work order form opens: the dashboard, `/orders`, and the technician profile. The form opens on manual entry, and a Describe with AI icon in its header switches to AI mode. Back returns to manual entry. |
+| A-48 | Read-only agent | The AI only reads the company's data. Nothing is saved until the manager clicks Create order, which uses the same action as manual entry. Discarding the proposal leaves no trace. |
+| A-49 | Free technician | A technician is free for a slot when it overlaps none of their open orders (`Waiting`, `Scheduled`, `In progress`), whatever their confirmation. This is stricter than the MGR-7 warning, which counts accepted orders only. |
+| A-50 | Choosing technicians | The AI picks by matching specialization first, then free in the slot, then the fewest scheduled minutes that day. It proposes one technician unless the description asks for more. On the technician profile it keeps that technician and proposes no others. |
+| A-51 | Appointment | Without a time in the description, the AI proposes the earliest slot in the next 5 working days when a suitable technician is free, within the company's working days and hours, or Monday to Friday 08:00 to 16:00 when they are not set. A time in the description is kept. If nobody suitable is free then, the technicians stay empty and the nearest free slot is offered with one click. |
+| A-52 | Missing details | The AI never invents a client name, address, or contact number. A detail missing from the description stays empty and is marked, and Create order is available only once every required field (A-16) is filled. |
+| A-53 | Language | Descriptions are written in English, and the AI writes the order in English. |
+| A-54 | Proposal | A read-only summary with Try again, Edit, and Create order. Edit opens the manual form filled with the proposal, including the MGR-7 warning. |
+| A-55 | Explanation | Each proposed technician has a short reason. Up to 2 free alternatives can be swapped in with one click. A collapsible list shows what the AI checked, step by step. |
+| A-56 | AI provider | Google Gemini on the free tier, for the demo. When its limit is reached, the form says so and manual entry still works. Descriptions are sent to Google, so only demo data is entered. |
+
 ## 14. Risks
 
 | Risk | Impact | Response |
@@ -407,5 +435,6 @@ The decisions below come from the scoping of the administrator dashboard (`apps/
 | A wrong address reaches the technician | Wasted trip | Technician reviews the route in Google Maps before driving |
 | The system starts empty | Charts and calendars look empty in a demo | Enter data by hand before any presentation |
 | A free hosting plan may pause inactive projects | The demo may be unavailable when needed | Check current plan terms and open the app before presenting |
+| The Gemini free tier has low limits and may use prompts to improve Google's products | AI drafting may be refused during a demo, and descriptions leave Workdeck | Manual entry always works (A-56); enter demo data only |
 
 

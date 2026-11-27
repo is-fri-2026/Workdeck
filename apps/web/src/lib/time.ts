@@ -211,3 +211,31 @@ export function formatDayLong(day: string): string {
   const date = parseDay(day);
   return date ? format(date, "EEEE, d MMM", { in: inAppZone }) : day;
 }
+
+/** "Thursday, 12 November 2026" */
+export function formatFullDate(value: DateInput): string {
+  return format(value, "EEEE, d MMMM yyyy", { in: inAppZone });
+}
+
+/**
+ * The same wall-clock time on the previous Ljubljana day, the end of the
+ * "same time yesterday" window (A-42). Around a DST change the gap is 23 or
+ * 25 hours, not 24.
+ */
+export function sameTimeYesterday(now: Date = new Date()): Date {
+  return new Date(subDays(new TZDate(now, APP_TIME_ZONE), 1).getTime());
+}
+
+/** The last `count` Ljubljana days as "yyyy-MM-dd", oldest first and ending today. */
+export function lastDays(count: number, now: Date = new Date()): string[] {
+  const today = startOfDay(new TZDate(now, APP_TIME_ZONE));
+  return Array.from({ length: count }, (_, index) => dayString(subDays(today, count - 1 - index)));
+}
+
+/** "Good morning", "Good afternoon" or "Good evening" for the hour in Ljubljana (A-46). */
+export function greeting(now: Date = new Date()): string {
+  const hour = Number(format(now, "H", { in: inAppZone }));
+  if (hour >= 5 && hour < 12) return "Good morning";
+  if (hour >= 12 && hour < 18) return "Good afternoon";
+  return "Good evening";
+}

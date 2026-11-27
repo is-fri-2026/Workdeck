@@ -1,5 +1,5 @@
 import type { Database } from "@/lib/database.types";
-import { formatDuration } from "@/lib/time";
+import { formatDuration } from "./time";
 
 /*
  * English labels for database values. Typed as Record over the generated
@@ -81,6 +81,23 @@ export const WORK_STATE_LABELS: Record<WorkState, string> = {
 export const ORDER_STATUSES = Object.keys(ORDER_STATUS_LABELS) as OrderStatus[];
 export const ORDER_PRIORITIES = Object.keys(ORDER_PRIORITY_LABELS) as OrderPriority[];
 export const ORDER_CATEGORIES = Object.keys(ORDER_CATEGORY_LABELS) as OrderCategory[];
+
+/**
+ * Status groups for the order list and the dashboard (A-3, A-44). Open is
+ * every order that is not completed or cancelled, and Active leaves out New.
+ */
+export const ORDER_STATUS_GROUPS = {
+  open: ["new", "waiting", "scheduled", "in_progress"],
+  active: ["waiting", "scheduled", "in_progress"],
+} as const satisfies Record<string, readonly OrderStatus[]>;
+export type OrderStatusGroup = keyof typeof ORDER_STATUS_GROUPS;
+
+export const ORDER_STATUS_GROUP_LABELS: Record<OrderStatusGroup, string> = {
+  open: "Open",
+  active: "Active",
+};
+
+export const ORDER_STATUS_GROUP_NAMES = Object.keys(ORDER_STATUS_GROUPS) as OrderStatusGroup[];
 
 /** Estimated duration choices: 15 minutes to 8 hours in 15-minute steps (decision 17). */
 export const DURATION_OPTIONS: { value: number; label: string }[] = Array.from(

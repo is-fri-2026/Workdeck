@@ -23,7 +23,7 @@ function useIsWide() {
   );
 }
 
-/** Removes `order` from the URL, which closes the panel. Other parameters stay. */
+/** Removes `order` (and `edit`) from the URL, which closes the panel. Other parameters stay. */
 function useCloseOrder() {
   const router = useRouter();
   const pathname = usePathname();
@@ -31,6 +31,7 @@ function useCloseOrder() {
   return () => {
     const params = new URLSearchParams(searchParams.toString());
     params.delete("order");
+    params.delete("edit");
     const query = params.toString();
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   };
