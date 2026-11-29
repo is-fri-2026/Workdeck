@@ -51,6 +51,7 @@ export async function createWorkOrder(values: OrderFormInput): Promise<ActionRes
 }
 
 function revalidateOrders() {
+  revalidatePath("/dashboard");
   revalidatePath("/orders");
   revalidatePath("/team/[id]", "page");
   revalidatePath("/team/[id]/orders", "page");

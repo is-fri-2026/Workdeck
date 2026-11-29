@@ -84,11 +84,13 @@ TypeScript is pinned because the npm `latest` version (7.0.2) is outside the ran
 | Components | shadcn/ui | CLI 4.x | Shared UI components |
 | Icons | `lucide-react` | 1.x | Outline icons (`docs/Design.md` section 6.1) |
 | Calendar | `react-big-calendar` | 1.20 | Manager calendar |
-| Charts | shadcn/ui Chart on `recharts` | 3.x | Technician weekly charts (A-34) |
+| Charts | shadcn/ui Chart on `recharts` | 3.x | Technician weekly charts (A-34) and dashboard mini charts (A-43) |
 | Font | Inter through `next/font` | | With the `latin` and `latin-ext` subsets |
+| AI | Vercel AI SDK (`ai`) | 7.x | AI order drafting (MGR-19, section 7.6) |
+| AI provider | `@ai-sdk/google` | 4.x | Gemini models for the AI SDK |
 | Lint | ESLint with `eslint-config-next` | 16.4 | `pnpm lint` |
 
-Charts on the web use the shadcn/ui Chart component, which wraps `recharts`. Metric cards that show plain values (MGR-1 to MGR-3) use no chart.
+Charts on the web use the shadcn/ui Chart component, which wraps `recharts`. Metric cards show plain values and use no chart, except the dashboard's completed and average cards, which add a 7-day mini chart (A-43). The dashboard's urgent and active cards add a split by status (A-43), fed by `get_work_order_counts`. It has no axes or tooltip, only a bar per labelled row, so it is plain HTML in `DashboardStatusSplit` rather than a `recharts` chart.
 
 ### 2.3 Mobile
 
@@ -128,6 +130,7 @@ Charts on the web use the shadcn/ui Chart component, which wraps `recharts`. Met
 | Map tiles | OpenFreeMap | Free, no key | Map display |
 | Geocoding and routes | openrouteservice on `api.heigit.org` | Standard (free) | Coordinates and routes |
 | Driving | Google Maps URLs | No key | Route opened outside the app |
+| AI | Gemini API through Google AI Studio | Free | AI order drafting (section 7.6) |
 
 ### 2.5 Deliberately not used
 
@@ -274,13 +277,13 @@ Route groups in `apps/web/src/app/` separate the roles: `(auth)`, `(admin)`, and
 | `/login`, `/sign-out` | `(auth)` | Everyone | Task 001 |
 | `/change-password` | `(auth)` | Any web account with a temporary password. Every other page sends such an account here first. | Task 002 |
 | `/admin`, `/admin/companies/[id]`, `/admin/managers`, `/admin/activity` | `(admin)` | System administrator | Task 002 |
-| `/dashboard` | `(manager)` | Manager. A placeholder until the manager task. | Task 002 |
+| `/dashboard` | `(manager)` | Manager. Metric cards that open filtered orders, today's active orders, and New work order. | Task 006 (a placeholder since Task 002) |
 | `/team` | `(manager)` | Manager. Technician cards with search and filters. | Task 003 |
 | `/team/[id]` | `(manager)` | Manager. Technician profile, stats, recent orders, weekly charts, Assign work order, and account actions. A technician of another company, a deactivated one, or an unknown ID is a 404. | Task 004 |
 | `/team/[id]/orders` | `(manager)` | Manager. All orders of one technician with filters. | Task 004 |
-| `/orders` | `(manager)` | Manager. All company orders with status filters, search and a date range. A selected order opens in a details panel (beside the list from 1280 px, a sheet below), with edit and cancel. | Task 005 |
+| `/orders` | `(manager)` | Manager. All company orders with status filters (including the Open and Active groups), a priority filter, search and a date range. A selected order opens in a details panel (beside the list from 1280 px, a sheet below), with edit and cancel. | Task 005 |
 
-Admin list filters live in the URL (`q`, `manager`, `status`, `company`, `action`, `page`), so they survive a reload. The same holds for the manager screens: `/team` uses `q`, `status`, `specialization` and `page`. `/team/[id]` uses `week` (the Monday as `YYYY-MM-DD`). `/team/[id]/orders` uses `q`, `status`, `priority`, `category`, `from`, `to` (appointment dates, `YYYY-MM-DD`) and `page`. `/orders` uses `q`, `status`, `from`, `to`, `page` and `order` (the ID of the order open in the details panel).
+Admin list filters live in the URL (`q`, `manager`, `status`, `company`, `action`, `page`), so they survive a reload. The same holds for the manager screens: `/team` uses `q`, `status`, `specialization` and `page`. `/team/[id]` uses `week` (the Monday as `YYYY-MM-DD`). `/team/[id]/orders` uses `q`, `status`, `priority`, `category`, `from`, `to` (appointment dates, `YYYY-MM-DD`) and `page`. `/orders` uses `q`, `status`, `priority`, `from`, `to`, `finished`, `page`, `order` (the ID of the order open in the details panel) and `edit` (`1` opens the Edit sheet of that order). `status` also takes the groups `open` and `active` (A-44), and `finished` is a finish day (`YYYY-MM-DD`).
 
 ### 7.2 Sessions and access
 
@@ -319,6 +322,27 @@ The notification center gets its first list from the server, then adds each `not
 - **Data:** the view and date live in the URL, so the server loads the visible range.
 - **Time zone:** the library uses the browser's zone, so each time is first converted to a `Date` whose local fields match `Europe/Ljubljana`.
 - **Styling:** the library's stylesheet is overridden with the tokens from `docs/Design.md`.
+
+### 7.6 AI order drafting
+
+MGR-19 and A-47 to A-56 define the behavior. The Create work order sheet has a Describe with AI mode, and the Server Action `draftOrderWithAi` in `app/(manager)/orders/ai-actions.ts` builds a proposal. **It never writes.** The order is saved only by the existing `createWorkOrder`, when the manager clicks Create order.
+
+1. **Extract:** one `generateText` call with `Output.object` turns the description into nullable order fields.
+2. **Agent:** a second `generateText` call with read-only tools and `toolChoice: 'required'`. It stops at `submit_proposal`, a tool without `execute`, or after 6 steps.
+3. **Sanitize:** `sanitizeProposal` in `lib/ai/proposal.ts` checks the agent's answer in code. Unknown technicians are dropped. A contact number whose digits are not in the description is removed. Minutes snap to the duration choices. Conflicts, alternatives, and the suggested slot are recomputed from the same rows the tools read. When the description gives a time and nobody suitable is free then, the agent only names the suitable technicians: code picks the suggested slot, the free start nearest to the requested time, before or after it, on the requested day or the next working days (A-51).
+
+| Tool | Reads |
+| --- | --- |
+| `list_technicians` | Active technicians of the company with their specializations, from `profiles` |
+| `check_availability` | Free or busy per technician for a slot, the overlapping orders, and the minutes already booked that day |
+| `find_free_slots` | One free start per day in the next 5 working days, from `companies.working_days`, `work_start`, and `work_end`, or Monday to Friday 08:00 to 16:00. Without a time in the description, each is the day's earliest, earliest day first. With a time, the search starts on that day, each start is the one nearest to that time, and the nearest comes first. Each slot also lists the other technicians who are free then, so the agent can offer alternatives (A-55) |
+| `submit_proposal` | Nothing. Its input is the final proposal. |
+
+The tools read through the manager's Supabase client, so RLS applies, and no database function is needed. Busy time is one select of `order_technicians` joined to `work_orders` in `waiting`, `scheduled`, or `in_progress` (A-49). The overlap and slot math lives in `lib/ai/schedule.ts`.
+
+`lib/ai/` holds no `server-only` import, and it imports other `lib/` files by relative path, not `@/`. So `scripts/verify.ts` can call `draftWorkOrder` with a signed-in client, without the app's path alias. The model is `GEMINI_MODEL`, with `gemini-flash-latest` as the default. Calls use `maxRetries: 1`, a 45-second abort, and `thinkingLevel: 'low'`, because Gemini 3 thinks deeply by default and is too slow for a form. A 429 (free-tier limit) or 503 (Gemini's "high demand") becomes "AI is busy". A missing key becomes "AI drafting is not available". Both point the manager to manual entry.
+
+Each draft costs about 3 to 5 model requests: 1 to extract and 2 to 4 agent steps. The prompt asks for `list_technicians` and `check_availability` in the same step to save requests.
 
 ## 8. Mobile app
 
@@ -435,6 +459,7 @@ The team uses one hosted Supabase project for development and demos (T-8). Choos
 | EAS Free | 15 Android builds, queue waits that can pass 90 minutes | Use EAS for APKs, and build locally during development |
 | openrouteservice | See section 9 | Saved coordinates avoid repeat geocoding |
 | OpenFreeMap | No key and no SLA | The Google Maps button remains the fallback |
+| Gemini API Free | Per project and per model. Forum reports from December 2025 cite about 20 requests per day for Flash. Prompts may be used to improve Google's products. | A draft costs 3 to 5 requests, so only a few drafts fit in a day. Enter demo data only. Manual entry is the fallback (A-56). |
 
 Any move beyond a demo needs a paid Vercel plan and a new check of the openrouteservice terms.
 
@@ -445,6 +470,8 @@ Any move beyond a demo needs a paid Vercel plan and a new check of the openroute
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `apps/web/.env.local`, Vercel | No |
 | `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `apps/mobile/.env`, EAS | No |
 | `OPENROUTESERVICE_API_KEY` | Edge Function secret | Yes |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | `apps/web/.env.local`, Vercel. Never with a `NEXT_PUBLIC_` prefix. | Yes |
+| `GEMINI_MODEL` | `apps/web/.env.local`, Vercel. Optional, defaults to `gemini-flash-latest`. | No |
 | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | Root `.env.local` only, for `scripts/` | Yes |
 | `project_url`, `secret_key` | Vault (`docs/DB.md` section 7.4) | Yes |
 | Firebase service account key | EAS credentials | Yes |
@@ -497,6 +524,7 @@ Release in this order, because both apps depend on the backend: apply migrations
 | T-9 | Plans | Free plans: Supabase Free, Vercel Hobby, and EAS Free. |
 | T-10 | Backend ownership | Shared. The feature's builder writes the migration, and the other developer reviews it. |
 | T-11 | Vercel and the private repository | Default until the team decides otherwise: private repository, with the project on Esad's Vercel account (section 13.1). |
+| T-12 | AI drafting | Vercel AI SDK with Gemini, in a Server Action without streaming. The agent's tools only read, and a pure function checks its answer (section 7.6). |
 
 ### 15.2 Open checks
 
@@ -520,6 +548,8 @@ These need a real project or device.
 | openrouteservice commercial terms. The plans page does not show which plan "Commercial use not allowed" covers. | Before any commercial use | Choose another provider or plan |
 | Accuracy for real local addresses (PRD section 14) | Before the map feature | Refine the geocoding request |
 | The period of the 15 EAS Android builds. The pricing page does not state it. | First EAS build | Build less often |
+| Which Flash model the free tier offers, and its current daily limit. The default `gemini-flash-latest` is an alias. Results on 2026-11-27 with a new free key: `gemini-2.5-flash` is closed to new users. Every Flash model (`gemini-flash-latest`, 3.5 to 3.8) returned 503 "high demand", even for a one-word prompt. `gemini-flash-lite-latest` answered in under a second, and drafted correctly in 3 to 7 s. | Before a demo, in AI Studio | Set `GEMINI_MODEL=gemini-flash-lite-latest` while Flash is overloaded |
+| A draft finishes within the Vercel Hobby function time limit | First deployment with AI drafting | Set `maxDuration` on the manager route segment |
 
 ### 15.3 Sources
 
@@ -530,4 +560,5 @@ Checked on 2026-11-07, along with current package data from the npm registry.
 - **Supabase:** [Next.js server-side Auth](https://supabase.com/docs/guides/auth/server-side/nextjs), [Expo tutorial](https://supabase.com/docs/guides/getting-started/tutorials/with-expo-react-native.md), [Edge Function Auth](https://supabase.com/docs/guides/functions/auth), [MCP](https://supabase.com/docs/guides/getting-started/mcp), [Realtime authorization](https://supabase.com/docs/guides/realtime/authorization), [backups](https://supabase.com/docs/guides/platform/backups), [pricing](https://supabase.com/pricing)
 - **Vercel:** [Hobby plan](https://vercel.com/docs/plans/hobby), [commits not triggering deployments](https://vercel.com/kb/guide/commits-not-triggering-deployments)
 - **Maps:** [openrouteservice host deprecation](https://ask.openrouteservice.org/t/deprecating-api-openrouteservice-org-in-favour-of-api-heigit-org/7912), [old host shutdown notice](https://ask.openrouteservice.org/t/new-web-client-shutting-down-old-clients/8072), [openrouteservice plans](https://openrouteservice.org/plans/), [MapLibre React Native with Expo](https://maplibre.org/maplibre-react-native/docs/setup/expo), [OpenFreeMap quick start](https://openfreemap.org/quick_start/)
+- **AI:** the AI SDK docs shipped in `node_modules/ai/docs` (version 7.0.183, checked 2026-11-27), [Gemini API rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)
 - **Libraries:** [NativeWind installation](https://www.nativewind.dev/docs/getting-started/installation), [React Native Reusables](https://github.com/founded-labs/react-native-reusables), [`react-big-calendar`](https://github.com/jquense/react-big-calendar), [`@date-fns/tz` README](https://app.unpkg.com/@date-fns/tz@1.3.1/files/README.md)

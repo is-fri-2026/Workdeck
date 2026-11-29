@@ -17,9 +17,12 @@ const MAX_PHOTOS = 3;
 export function OrderDetailsContent({
   details,
   technicians,
+  openEdit = false,
 }: {
   details: OrderDetails;
   technicians: PickerTechnician[];
+  /** Opens the Edit sheet right away, from the dashboard's Edit order (A-45). */
+  openEdit?: boolean;
 }) {
   const permissions = orderPermissions(details.status);
   const done = details.checklist.filter((item) => item.done).length;
@@ -282,6 +285,7 @@ export function OrderDetailsContent({
             orderCode={details.code}
             technicians={technicians}
             canEditTechnicians={permissions.canEditTechnicians}
+            defaultOpen={openEdit}
             order={{
               job_title: details.jobTitle,
               client_name: details.clientName,

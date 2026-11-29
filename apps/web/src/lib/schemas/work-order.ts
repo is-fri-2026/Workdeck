@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { ORDER_CATEGORIES, ORDER_PRIORITIES, type OrderCategory, type OrderPriority } from "@/lib/labels";
-import { formatTime, todayString, zonedDateTimeToIso } from "@/lib/time";
+import { ORDER_CATEGORIES, ORDER_PRIORITIES, type OrderCategory, type OrderPriority } from "../labels";
+import { formatTime, todayString, zonedDateTimeToIso } from "../time";
 import { requiredText } from "./fields";
 
 /*

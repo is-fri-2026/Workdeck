@@ -1,4 +1,4 @@
-import { Building2, History, SearchX, UsersRound, Wrench } from "lucide-react";
+import { Building2, ClipboardList, History, SearchX, UsersRound, Wrench } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -6,6 +6,7 @@ const ICONS = {
   companies: Building2,
   managers: UsersRound,
   activity: History,
+  orders: ClipboardList,
   search: SearchX,
   technicians: Wrench,
 } as const;

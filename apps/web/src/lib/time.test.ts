@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayRange, formatDuration, monthRange, weekRange, zonedDateTimeToIso } from "./time";
+import { dayRange, formatDuration, monthRange, sameTimeYesterday, weekRange, zonedDateTimeToIso } from "./time";
 
 describe("dayRange", () => {
   it("returns a half-open day in Ljubljana time (CEST)", () => {
@@ -36,6 +36,14 @@ describe("monthRange", () => {
     const result = monthRange(new Date("2026-10-15T10:00:00Z"));
     expect(result.from).toBe("2026-09-30T22:00:00.000Z");
     expect(result.to).toBe("2026-10-31T23:00:00.000Z");
+  });
+});
+
+describe("sameTimeYesterday", () => {
+  it("keeps the Ljubljana clock time across the 2026-03-29 DST change, 23 hours back", () => {
+    // 12:00 CEST on 29 March is 12:00 CET on 28 March, not 11:00.
+    expect(sameTimeYesterday(new Date("2026-03-29T10:00:00Z")).toISOString()).toBe("2026-03-28T11:00:00.000Z");
+    expect(sameTimeYesterday(new Date("2026-11-12T13:30:00Z")).toISOString()).toBe("2026-11-11T13:30:00.000Z");
   });
 });
 

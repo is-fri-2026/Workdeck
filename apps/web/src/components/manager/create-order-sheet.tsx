@@ -1,19 +1,27 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { CircleCheck, ClipboardPlus } from "lucide-react";
+import { CircleCheck, ClipboardPlus, Sparkles } from "lucide-react";
 import { unstable_rethrow, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { createWorkOrder, type CreatedOrder } from "@/app/(manager)/orders/actions";
+import { draftOrderWithAi } from "@/app/(manager)/orders/ai-actions";
 import { PRIMARY_ACTION, SECONDARY_ACTION } from "@/components/admin/styles";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { applySuggestedSlot, proposalToForm, swapTechnician } from "@/lib/ai/proposal";
+import type { OrderProposal } from "@/lib/ai/schemas";
 import { emptyOrderForm, orderFormSchema, type OrderFormInput, type OrderFormValues } from "@/lib/schemas/work-order";
+import { AiOrderDescribe } from "./ai-order-describe";
+import { AiOrderProposal } from "./ai-order-proposal";
 import { OrderFormFields, OrderFormFrame } from "./order-form-fields";
 import type { PickerTechnician } from "./technician-picker";
 
 const UNEXPECTED = "Something went wrong. Try again.";
+
+/** Manual entry, the AI description, or the AI proposal (A-47). */
+type Mode = "manual" | "describe" | "proposal";
 
 type CreateOrderSheetProps = {
   /** The technician whose profile this is. Preselected on the form. Without one, nobody is preselected. */
@@ -24,11 +32,18 @@ type CreateOrderSheetProps = {
   today: string;
   /** The button text, which is also the sheet title. */
   triggerLabel?: string;
-  /** Adds "View order" to the success screen. It opens the order in the details panel of /orders. */
+  /**
+   * Adds "View order" to the success screen. It opens the order in the details
+   * panel of /orders, from /orders itself or from another page such as the dashboard.
+   */
   showViewOrder?: boolean;
 };
 
-/** The Create work order form in a right-side sheet (P-7, P-8, decision 14). */
+/**
+ * The Create work order form in a right-side sheet (P-7, P-8, decision 14),
+ * with Describe with AI (MGR-19). The AI only proposes: the order is saved by
+ * createWorkOrder, from the proposal or from the form (A-48).
+ */
 export function CreateOrderSheet({
   technicianId,
   technicians,
@@ -42,6 +57,12 @@ export function CreateOrderSheet({
   const [open, setOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedOrder | null>(null);
+  const [mode, setMode] = useState<Mode>("manual");
+  const [aiText, setAiText] = useState("");
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [proposal, setProposal] = useState<OrderProposal | null>(null);
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [isCreatingFromProposal, setIsCreatingFromProposal] = useState(false);
 
   const form = useForm<OrderFormInput, unknown, OrderFormValues>({
     resolver: zodResolver(orderFormSchema),
@@ -49,23 +70,79 @@ export function CreateOrderSheet({
   });
   const { handleSubmit, reset } = form;
   const { isSubmitting } = form.formState;
+  const isWorking = isSubmitting || isGenerating || isCreatingFromProposal;
 
   function startFresh() {
     reset(emptyOrderForm(today, technicianId));
     setFormError(null);
     setCreated(null);
+    setMode("manual");
+    setAiText("");
+    setAiError(null);
+    setProposal(null);
   }
 
   function changeOpen(next: boolean) {
-    if (isSubmitting) return;
+    if (isWorking) return;
     if (next) startFresh();
     setOpen(next);
   }
 
+  /** Asks the AI for a proposal. Nothing is saved (A-48). */
+  async function generate() {
+    setAiError(null);
+    setIsGenerating(true);
+    try {
+      const result = await draftOrderWithAi({ text: aiText, technicianId });
+      if (!result.ok) {
+        setAiError(result.error);
+        return;
+      }
+      setProposal(result.data);
+      setMode("proposal");
+    } catch (error) {
+      unstable_rethrow(error);
+      setAiError(UNEXPECTED);
+    } finally {
+      setIsGenerating(false);
+    }
+  }
+
+  /** Opens the manual form filled with the proposal (A-54). */
+  function editProposal(current: OrderProposal) {
+    reset(proposalToForm(current));
+    setFormError(null);
+    setMode("manual");
+  }
+
+  /** The same save as manual entry, from the proposal the manager confirmed (A-48). */
+  async function createFromProposal(current: OrderProposal) {
+    setAiError(null);
+    setIsCreatingFromProposal(true);
+    try {
+      const result = await createWorkOrder(proposalToForm(current));
+      if (!result.ok) {
+        setAiError(result.error);
+        return;
+      }
+      setCreated(result.data);
+    } catch (error) {
+      unstable_rethrow(error);
+      setAiError(UNEXPECTED);
+    } finally {
+      setIsCreatingFromProposal(false);
+    }
+  }
+
   function viewOrder(orderId: string) {
+    setOpen(false);
+    if (pathname !== "/orders") {
+      router.push(`/orders?order=${orderId}`);
+      return;
+    }
     const params = new URLSearchParams(searchParams.toString());
     params.set("order", orderId);
-    setOpen(false);
+    params.delete("edit");
     router.push(`${pathname}?${params.toString()}`, { scroll: false });
   }
 
@@ -98,6 +175,34 @@ export function CreateOrderSheet({
             onCreateAnother={startFresh}
             onViewOrder={showViewOrder ? () => viewOrder(created.id) : undefined}
           />
+        ) : mode === "describe" ? (
+          <AiOrderDescribe
+            text={aiText}
+            onTextChange={setAiText}
+            isGenerating={isGenerating}
+            error={aiError}
+            onGenerate={generate}
+            onBack={() => {
+              setAiError(null);
+              setMode("manual");
+            }}
+          />
+        ) : mode === "proposal" && proposal ? (
+          <AiOrderProposal
+            proposal={proposal}
+            isGenerating={isGenerating}
+            isCreating={isCreatingFromProposal}
+            error={aiError}
+            onBack={() => {
+              setAiError(null);
+              setMode("describe");
+            }}
+            onTryAgain={generate}
+            onEdit={() => editProposal(proposal)}
+            onCreate={() => createFromProposal(proposal)}
+            onSwap={(index) => setProposal(swapTechnician(proposal, index))}
+            onUseSlot={() => setProposal(applySuggestedSlot(proposal))}
+          />
         ) : (
           <OrderFormFrame
             title={triggerLabel}
@@ -106,6 +211,23 @@ export function CreateOrderSheet({
             formError={formError}
             isSubmitting={isSubmitting}
             onSubmit={onSubmit}
+            headerAction={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                className="text-primary hover:text-primary"
+                disabled={isSubmitting}
+                onClick={() => {
+                  setAiError(null);
+                  setMode("describe");
+                }}
+                aria-label="Describe with AI"
+                title="Describe with AI"
+              >
+                <Sparkles />
+              </Button>
+            }
           >
             <OrderFormFields form={form} technicians={technicians} />
           </OrderFormFrame>

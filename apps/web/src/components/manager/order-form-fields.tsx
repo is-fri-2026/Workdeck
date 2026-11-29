@@ -226,6 +226,8 @@ type OrderFormFrameProps = {
   isSubmitting: boolean;
   onSubmit: () => void;
   children: ReactNode;
+  /** A small icon button beside the sheet's close button, such as Describe with AI (A-47). */
+  headerAction?: ReactNode;
 };
 
 /** Header, scrolling body and footer with Cancel and the submit button. */
@@ -237,6 +239,7 @@ export function OrderFormFrame({
   isSubmitting,
   onSubmit,
   children,
+  headerAction,
 }: OrderFormFrameProps) {
   return (
     <form
@@ -247,9 +250,10 @@ export function OrderFormFrame({
       noValidate
       className="flex min-h-0 flex-1 flex-col"
     >
-      <SheetHeader className="border-b border-border px-6 pt-6 pb-4">
-        <SheetTitle className="text-lg font-semibold">{title}</SheetTitle>
+      <SheetHeader className="relative border-b border-border px-6 pt-6 pb-4">
+        <SheetTitle className={cn("text-lg font-semibold", headerAction && "pr-16")}>{title}</SheetTitle>
         <SheetDescription>{description}</SheetDescription>
+        {headerAction && <div className="absolute top-3 right-11">{headerAction}</div>}
       </SheetHeader>
 
       <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-5">{children}</div>
