@@ -1,6 +1,7 @@
 /**
- * reset-password: the administrator gives a manager a new generated
- * temporary password (ADM-4, AD-11). The order matters: the Auth trigger
+ * reset-password: the administrator gives a manager, or a manager gives a
+ * technician of their company, a new generated temporary password (ADM-4,
+ * MGR-13, AD-11). The order matters: the Auth trigger
  * clears must_change_password when the password changes, so the flag is set
  * again afterwards (DB.md section 9).
  */

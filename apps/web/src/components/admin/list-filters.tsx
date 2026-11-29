@@ -9,6 +9,7 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
@@ -29,6 +30,11 @@ export type SelectFilterConfig = {
 type ListFiltersProps = {
   search?: { param: string; value: string; label: string; placeholder: string };
   selects?: SelectFilterConfig[];
+  /** From and To date inputs, each kept in the URL as "yyyy-MM-dd". */
+  dates?: {
+    from: { param: string; value: string; label: string };
+    to: { param: string; value: string; label: string };
+  };
   /** Parameters to drop whenever a filter changes, such as "page". */
   resetParams?: string[];
   className?: string;
@@ -37,7 +43,7 @@ type ListFiltersProps = {
 const SEARCH_DELAY_MS = 300;
 
 /** Search and filters kept in the URL, so they survive a reload (AD-3). */
-export function ListFilters({ search, selects = [], resetParams = [], className }: ListFiltersProps) {
+export function ListFilters({ search, selects = [], dates, resetParams = [], className }: ListFiltersProps) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -70,6 +76,41 @@ export function ListFilters({ search, selects = [], resetParams = [], className 
           onSelect={(value) => update(select.param, value === select.defaultValue ? null : value)}
         />
       ))}
+      {dates &&
+        [dates.from, dates.to].map((date) => (
+          <DateFilter
+            key={date.param}
+            label={date.label}
+            value={date.value}
+            onChange={(next) => update(date.param, next || null)}
+          />
+        ))}
+    </div>
+  );
+}
+
+function DateFilter({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex w-full flex-col gap-1.5 sm:w-44">
+      <label htmlFor={id} className="text-sm font-medium text-foreground">
+        {label}
+      </label>
+      <Input
+        id={id}
+        type="date"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className={cn(FIELD_CONTROL, "w-full tabular-nums")}
+      />
     </div>
   );
 }

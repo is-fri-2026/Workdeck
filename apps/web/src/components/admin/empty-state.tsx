@@ -1,4 +1,4 @@
-import { Building2, History, SearchX, UsersRound } from "lucide-react";
+import { Building2, History, SearchX, UsersRound, Wrench } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -7,6 +7,7 @@ const ICONS = {
   managers: UsersRound,
   activity: History,
   search: SearchX,
+  technicians: Wrench,
 } as const;
 
 type EmptyStateProps = {

@@ -1,5 +1,14 @@
-import { tz } from "@date-fns/tz";
-import { format, isSameDay, subDays } from "date-fns";
+import { tz, TZDate } from "@date-fns/tz";
+import {
+  addDays,
+  addMonths,
+  format,
+  isSameDay,
+  startOfDay,
+  startOfMonth,
+  startOfWeek,
+  subDays,
+} from "date-fns";
 
 /*
  * Dates and times in the one system time zone (A-17, Tech.md 11). Vercel runs
@@ -36,4 +45,151 @@ export function formatRelativeDateTime(value: DateInput, now: DateInput = new Da
 /** A Postgres `time` value such as "08:00:00" as "08:00". */
 export function formatTimeOfDay(value: string): string {
   return value.slice(0, 5);
+}
+
+/**
+ * The half-open Ljubljana day [from, to) as ISO strings for Postgres timestamptz.
+ * Handles the 23-hour and 25-hour days around DST transitions.
+ */
+export function dayRange(date: Date = new Date()): { from: string; to: string } {
+  const dayStart = startOfDay(new TZDate(date, APP_TIME_ZONE));
+  const nextDayStart = startOfDay(addDays(dayStart, 1));
+  return { from: dayStart.toISOString(), to: nextDayStart.toISOString() };
+}
+
+/** TZDate.toISOString() keeps the zone offset, so instants are normalized to UTC. */
+function utc(date: Date): string {
+  return new Date(date.getTime()).toISOString();
+}
+
+/** "14:05" in Ljubljana time (24-hour). */
+export function formatTime(value: DateInput): string {
+  return format(value, "HH:mm", { in: inAppZone });
+}
+
+/** "2 h 30 min", "45 min", "3 h". Whole minutes, rounded down. */
+export function formatDuration(totalSeconds: number): string {
+  const minutes = Math.max(0, Math.floor(totalSeconds / 60));
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return `${rest} min`;
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+}
+
+const DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** A "yyyy-MM-dd" string as the start of that day in Ljubljana, or null if it is not a real date. */
+function parseDay(value: string): TZDate | null {
+  const match = DAY_PATTERN.exec(value);
+  if (!match) return null;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new TZDate(year, month - 1, day, APP_TIME_ZONE);
+  const real = date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+  return real ? date : null;
+}
+
+function dayString(date: Date): string {
+  return format(date, "yyyy-MM-dd", { in: inAppZone });
+}
+
+/** Today as "yyyy-MM-dd" in Ljubljana. */
+export function todayString(now: Date | number = new Date()): string {
+  return dayString(new TZDate(new Date(now), APP_TIME_ZONE));
+}
+
+/** The Ljubljana calendar month containing `date`, as a half-open range. */
+export function monthRange(date: Date = new Date()): { from: string; to: string } {
+  const start = startOfMonth(new TZDate(date, APP_TIME_ZONE));
+  const next = startOfMonth(addMonths(start, 1));
+  return { from: utc(start), to: utc(next) };
+}
+
+/** The Monday-based Ljubljana week containing `date`, as a half-open range (A-17). */
+export function weekRange(date: Date = new Date()): { from: string; to: string; monday: string } {
+  const start = startOfWeek(new TZDate(date, APP_TIME_ZONE), { weekStartsOn: 1 });
+  const next = startOfDay(addDays(start, 7));
+  return { from: utc(start), to: utc(next), monday: dayString(start) };
+}
+
+/**
+ * The Monday ("yyyy-MM-dd") of the week named by a `?week=` value. A missing
+ * or invalid value, and any future week, give the current week.
+ */
+export function parseWeekParam(raw: string | undefined, now: Date = new Date()): string {
+  const current = startOfWeek(new TZDate(now, APP_TIME_ZONE), { weekStartsOn: 1 });
+  const parsed = raw ? parseDay(raw) : null;
+  if (!parsed) return dayString(current);
+  const monday = startOfWeek(parsed, { weekStartsOn: 1 });
+  return monday > current ? dayString(current) : dayString(monday);
+}
+
+/** The Monday `weeks` weeks after (or before, when negative) the given Monday. */
+export function shiftWeek(monday: string, weeks: number): string {
+  const start = parseDay(monday) ?? startOfWeek(new TZDate(new Date(), APP_TIME_ZONE), { weekStartsOn: 1 });
+  return dayString(addDays(start, weeks * 7));
+}
+
+/** The seven "yyyy-MM-dd" days of the week that starts on `monday`. */
+export function weekDays(monday: string): string[] {
+  const start = parseDay(monday) ?? startOfWeek(new TZDate(new Date(), APP_TIME_ZONE), { weekStartsOn: 1 });
+  return Array.from({ length: 7 }, (_, index) => dayString(addDays(start, index)));
+}
+
+/** The range of a week from its Monday string. */
+export function weekRangeFromMonday(monday: string): { from: string; to: string; monday: string } {
+  return weekRange(parseDay(monday) ?? new Date());
+}
+
+/** "9 – 15 Nov 2026" or "28 Dec 2026 – 3 Jan 2027". */
+export function formatWeekLabel(monday: string): string {
+  const days = weekDays(monday);
+  const first = parseDay(days[0]);
+  const last = parseDay(days[6]);
+  if (!first || !last) return monday;
+  const sameMonth = first.getMonth() === last.getMonth() && first.getFullYear() === last.getFullYear();
+  return sameMonth
+    ? `${format(first, "d", { in: inAppZone })} – ${format(last, "d MMM yyyy", { in: inAppZone })}`
+    : `${format(first, "d MMM yyyy", { in: inAppZone })} – ${format(last, "d MMM yyyy", { in: inAppZone })}`;
+}
+
+/** "Mon", "Tue" for a "yyyy-MM-dd" day. */
+export function formatWeekdayShort(day: string): string {
+  const date = parseDay(day);
+  return date ? format(date, "EEE", { in: inAppZone }) : day;
+}
+
+/** The ISO start of a "yyyy-MM-dd" day in Ljubljana, or undefined for invalid input. */
+export function dayStartIso(day: string): string | undefined {
+  const date = parseDay(day);
+  return date ? utc(date) : undefined;
+}
+
+/** The ISO start of the day after a "yyyy-MM-dd" day, so a "to" date includes that whole day. */
+export function nextDayStartIso(day: string): string | undefined {
+  const date = parseDay(day);
+  return date ? utc(startOfDay(addDays(date, 1))) : undefined;
+}
+
+/** A date ("yyyy-MM-dd") and a 24-hour time ("HH:mm") in Ljubljana as an ISO instant. */
+export function zonedDateTimeToIso(date: string, time: string): string {
+  const day = parseDay(date);
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time);
+  if (!day || !match) throw new RangeError("Invalid date or time");
+  const instant = new TZDate(
+    day.getFullYear(),
+    day.getMonth(),
+    day.getDate(),
+    Number(match[1]),
+    Number(match[2]),
+    0,
+    0,
+    APP_TIME_ZONE,
+  );
+  return utc(instant);
+}
+
+/** "Monday, 9 Nov" for a "yyyy-MM-dd" day. */
+export function formatDayLong(day: string): string {
+  const date = parseDay(day);
+  return date ? format(date, "EEEE, d MMM", { in: inAppZone }) : day;
 }
