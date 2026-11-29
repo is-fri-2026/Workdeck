@@ -1,4 +1,5 @@
 import { ManagerHeader } from "@/components/manager/manager-header";
+import { ManagerRealtime } from "@/components/manager/manager-realtime";
 import { requireRole } from "@/lib/auth";
 import { ROLE_LABELS } from "@/lib/labels";
 import { createClient } from "@/lib/supabase/server";
@@ -21,6 +22,7 @@ export default async function ManagerLayout({ children }: { children: React.Reac
         roleLabel={ROLE_LABELS[profile.role]}
         companyName={company?.name}
       />
+      {profile.company_id && <ManagerRealtime companyId={profile.company_id} />}
       <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pt-6 pb-12 sm:px-6 lg:px-8 lg:pt-8">
         {children}
       </main>

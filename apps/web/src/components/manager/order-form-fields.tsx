@@ -226,8 +226,10 @@ type OrderFormFrameProps = {
   isSubmitting: boolean;
   onSubmit: () => void;
   children: ReactNode;
-  /** A small icon button beside the sheet's close button, such as Describe with AI (A-47). */
-  headerAction?: ReactNode;
+  /** A badge beside the title, such as AI Powered. */
+  titleBadge?: ReactNode;
+  /** Content under the description, such as the Workdeck AI Agent entry point (A-47). */
+  headerExtra?: ReactNode;
 };
 
 /** Header, scrolling body and footer with Cancel and the submit button. */
@@ -239,7 +241,8 @@ export function OrderFormFrame({
   isSubmitting,
   onSubmit,
   children,
-  headerAction,
+  titleBadge,
+  headerExtra,
 }: OrderFormFrameProps) {
   return (
     <form
@@ -250,10 +253,17 @@ export function OrderFormFrame({
       noValidate
       className="flex min-h-0 flex-1 flex-col"
     >
-      <SheetHeader className="relative border-b border-border px-6 pt-6 pb-4">
-        <SheetTitle className={cn("text-lg font-semibold", headerAction && "pr-16")}>{title}</SheetTitle>
+      <SheetHeader className="border-b border-border px-6 pt-6 pb-4">
+        {titleBadge ? (
+          <div className="flex flex-wrap items-center gap-2 pr-8">
+            <SheetTitle className="text-lg font-semibold">{title}</SheetTitle>
+            {titleBadge}
+          </div>
+        ) : (
+          <SheetTitle className="text-lg font-semibold">{title}</SheetTitle>
+        )}
         <SheetDescription>{description}</SheetDescription>
-        {headerAction && <div className="absolute top-3 right-11">{headerAction}</div>}
+        {headerExtra && <div className="mt-3">{headerExtra}</div>}
       </SheetHeader>
 
       <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-5">{children}</div>

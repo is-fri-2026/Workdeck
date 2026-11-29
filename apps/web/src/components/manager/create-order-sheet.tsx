@@ -8,11 +8,13 @@ import { useForm } from "react-hook-form";
 import { createWorkOrder, type CreatedOrder } from "@/app/(manager)/orders/actions";
 import { draftOrderWithAi } from "@/app/(manager)/orders/ai-actions";
 import { PRIMARY_ACTION, SECONDARY_ACTION } from "@/components/admin/styles";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { applySuggestedSlot, proposalToForm, swapTechnician } from "@/lib/ai/proposal";
 import type { OrderProposal } from "@/lib/ai/schemas";
 import { emptyOrderForm, orderFormSchema, type OrderFormInput, type OrderFormValues } from "@/lib/schemas/work-order";
+import { cn } from "@/lib/utils";
 import { AiOrderDescribe } from "./ai-order-describe";
 import { AiOrderProposal } from "./ai-order-proposal";
 import { OrderFormFields, OrderFormFrame } from "./order-form-fields";
@@ -211,22 +213,20 @@ export function CreateOrderSheet({
             formError={formError}
             isSubmitting={isSubmitting}
             onSubmit={onSubmit}
-            headerAction={
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                className="text-primary hover:text-primary"
+            titleBadge={
+              <Badge variant="outline" className="h-6 border-primary/20 bg-brand-tint px-2.5 text-primary">
+                <Sparkles data-icon="inline-start" aria-hidden="true" />
+                AI Powered
+              </Badge>
+            }
+            headerExtra={
+              <AiAgentCard
                 disabled={isSubmitting}
-                onClick={() => {
+                onOpen={() => {
                   setAiError(null);
                   setMode("describe");
                 }}
-                aria-label="Describe with AI"
-                title="Describe with AI"
-              >
-                <Sparkles />
-              </Button>
+              />
             }
           >
             <OrderFormFields form={form} technicians={technicians} />
@@ -234,6 +234,27 @@ export function CreateOrderSheet({
         )}
       </SheetContent>
     </Sheet>
+  );
+}
+
+/** The Workdeck AI Agent entry point at the top of the form. It opens Describe with AI (A-47). */
+function AiAgentCard({ disabled, onOpen }: { disabled: boolean; onOpen: () => void }) {
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-primary/20 bg-brand-tint p-3 sm:flex-row sm:items-center">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+          <Sparkles className="size-5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-[15px] font-semibold text-foreground">Workdeck AI Agent</p>
+          <p className="text-xs text-muted-foreground">Describe the job and the AI fills in the order for you.</p>
+        </div>
+      </div>
+      <Button type="button" className={cn(PRIMARY_ACTION, "shrink-0")} disabled={disabled} onClick={onOpen}>
+        <Sparkles data-icon="inline-start" aria-hidden="true" />
+        Describe with AI
+      </Button>
+    </div>
   );
 }
 

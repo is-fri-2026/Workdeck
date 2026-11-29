@@ -15,7 +15,7 @@ function subscribe(onChange: () => void) {
 }
 
 /** True at 1280 px and wider. Before the browser is known, the narrow layout is assumed. */
-function useIsWide() {
+export function useIsWide() {
   return useSyncExternalStore(
     subscribe,
     () => window.matchMedia(WIDE_QUERY).matches,

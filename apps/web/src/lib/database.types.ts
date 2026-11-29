@@ -960,6 +960,28 @@ export type Database = {
           technician_count: number
         }[]
       }
+      get_calendar_entries: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          category: Database["public"]["Enums"]["order_category"]
+          client_address: string
+          client_name: string
+          confirmation: Database["public"]["Enums"]["confirmation_state"]
+          entered_by_manager: boolean
+          estimated_minutes: number
+          finished_at: string
+          id: string
+          job_title: string
+          order_code: string
+          priority: Database["public"]["Enums"]["order_priority"]
+          scheduled_end: string
+          scheduled_start: string
+          started_at: string
+          status: Database["public"]["Enums"]["order_status"]
+          technician_id: string
+          work_state: Database["public"]["Enums"]["work_state"]
+        }[]
+      }
       get_manager_daily_completed: {
         Args: { p_from: string; p_to: string }
         Returns: {
@@ -1091,6 +1113,14 @@ export type Database = {
           today_orders: number
         }[]
       }
+      get_technician_workload: {
+        Args: { p_from: string; p_to: string }
+        Returns: {
+          order_count: number
+          scheduled_minutes: number
+          technician_id: string
+        }[]
+      }
       get_work_order_counts: {
         Args: {
           p_finished_from?: string
@@ -1149,6 +1179,15 @@ export type Database = {
       remove_order_photo: { Args: { p_photo_id: string }; Returns: string }
       request_decline: {
         Args: { p_order_id: string; p_reason: string }
+        Returns: undefined
+      }
+      schedule_work_order: {
+        Args: {
+          p_estimated_minutes: number
+          p_order_id: string
+          p_scheduled_start: string
+          p_technician_ids: string[]
+        }
         Returns: undefined
       }
       set_checklist_item: {

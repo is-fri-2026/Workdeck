@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { errorMessage, rpcErrorCode } from "@/lib/errors";
@@ -15,6 +14,7 @@ import {
 } from "@/lib/schemas/work-order";
 import { createClient } from "@/lib/supabase/server";
 import { zonedDateTimeToIso } from "@/lib/time";
+import { revalidateOrders } from "./revalidate";
 
 export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -48,13 +48,6 @@ export async function createWorkOrder(values: OrderFormInput): Promise<ActionRes
     ok: true,
     data: { id, code: order?.order_code ?? "", technicianCount: parsed.data.technician_ids.length },
   };
-}
-
-function revalidateOrders() {
-  revalidatePath("/dashboard");
-  revalidatePath("/orders");
-  revalidatePath("/team/[id]", "page");
-  revalidatePath("/team/[id]/orders", "page");
 }
 
 export type UpdatedOrder = { code: string };

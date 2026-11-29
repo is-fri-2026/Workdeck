@@ -63,7 +63,7 @@ const CATEGORY_CLASSES: Record<OrderCategory, string> = {
   administration: "bg-category-administration text-category-administration-foreground",
 };
 
-const CATEGORY_ICONS: Record<OrderCategory, LucideIcon> = {
+export const CATEGORY_ICONS: Record<OrderCategory, LucideIcon> = {
   service: Wrench,
   installation: Hammer,
   breakdown: TriangleAlert,
