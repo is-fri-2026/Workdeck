@@ -66,7 +66,8 @@ async function loadTechnicians(supabase: Client, companyId: string): Promise<Tec
   return (data ?? []).map((row) => ({ id: row.id, name: row.full_name, specializations: row.specializations ?? [] }));
 }
 
-async function loadWorkHours(supabase: Client, companyId: string): Promise<WorkHours> {
+/** The company's working days and hours, or Monday to Friday 08:00 to 16:00 (A-51, A-66). */
+export async function loadWorkHours(supabase: Client, companyId: string): Promise<WorkHours> {
   const { data } = await supabase
     .from("companies")
     .select("working_days, work_start, work_end")

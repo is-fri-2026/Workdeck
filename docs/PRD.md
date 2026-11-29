@@ -170,7 +170,7 @@ Orders cannot be deleted, and an `In progress` order cannot be cancelled.
 | --- | --- | --- |
 | MGR-1 | Dashboard | See the number of urgent, active, and completed orders, and the average completion time. |
 | MGR-2 | Dashboard | See the list of active orders. |
-| MGR-3 | Workload | See scheduled hours and number of orders for each technician. There is no percentage score. |
+| MGR-3 | Workload | See scheduled hours and number of orders for each technician. There is no percentage score. Delivered in the calendar's technician column for the visible range (A-65). |
 | MGR-4 | Orders | Create an order with the fields in section 6.1. |
 | MGR-5 | Orders | View a list of all orders with their status and priority. |
 | MGR-6 | Orders | Open an order to see each technician's confirmation and time, the checklist, photos, comments, and the signature or no-signature reason. |
@@ -181,9 +181,9 @@ Orders cannot be deleted, and an `In progress` order cannot be cancelled.
 | MGR-11 | Orders | Finish work on a technician's behalf once the appointment start has passed, entering the work times. |
 | MGR-12 | Technicians | Add technicians and view the current ones. |
 | MGR-13 | Technicians | Reset a technician's password and deactivate a technician. |
-| MGR-14 | Calendar | See all technicians' schedules by day, week, and month, colored by category. |
-| MGR-15 | Calendar | See when a technician is on a break, shown with the Break category at its actual time. |
-| MGR-16 | Calendar | Click an entry to open its order. The calendar has no dragging and no creation; changes are made on the order. |
+| MGR-14 | Calendar | See all technicians' schedules on a timeline with one row per technician, by day, week, and month, colored by category. Started work shows its actual time against the planned slot (A-57, A-62, A-67). |
+| MGR-15 | Calendar | See when a technician is on a break, shown as a Break block at its actual time. |
+| MGR-16 | Calendar | Schedule by dragging: drop an unassigned order on a technician to set the technician and the slot, and move, reassign, resize, or unassign orders that have not started. Every change is confirmed first and follows section 6.4. Click an entry to open its order. Orders are still created in the order form (A-58 to A-61, A-68). Amended on 2026-11-27. |
 | MGR-17 | Notifications | Receive live updates in a notification center. |
 | MGR-18 | Profile | Change their own password and email in profile settings. |
 | MGR-19 | Orders | Describe a job in English and get an AI proposal for the order: the fields, the technicians with a reason, and the appointment. Nothing is saved until the manager creates the order from the proposal, edits it first, or discards it (A-47 to A-56). |
@@ -338,7 +338,7 @@ Each step with screens starts when its prototypes are available.
 | AC-10 | An order cannot be cancelled once `In progress`. `Cancelled` orders stay in the list and are excluded from averages. |
 | AC-11 | A fourth photo on an order is rejected, even when different technicians add them. |
 | AC-12 | Assigning a technician to an overlapping appointment shows a warning, and the manager can continue. |
-| AC-13 | The manager calendar shows day, week, and month views and shows breaks. Clicking an entry opens its order. |
+| AC-13 | The manager calendar shows technicians as rows in day, week, and month views, with breaks and the actual time of started work. Dropping an unassigned order on a technician assigns it after a confirmation, and only orders that have not started can be moved, resized, or unassigned. Clicking an entry opens its order. Amended on 2026-11-27. |
 | AC-14 | After accepting, the technician sees the map with a route and can open the route in Google Maps. With an unknown address, the Google Maps button still works. |
 | AC-15 | Without internet, the mobile app shows a message that a connection is required. |
 | AC-16 | Push notifications arrive on the installed APK, and the web notification center updates without a page reload. |
@@ -423,6 +423,24 @@ The decisions below come from the scoping of AI order drafting (`apps/web/tasks/
 | A-54 | Proposal | A read-only summary with Try again, Edit, and Create order. Edit opens the manual form filled with the proposal, including the MGR-7 warning. |
 | A-55 | Explanation | Each proposed technician has a short reason. Up to 2 free alternatives can be swapped in with one click. A collapsible list shows what the AI checked, step by step. |
 | A-56 | AI provider | Google Gemini on the free tier, for the demo. When its limit is reached, the form says so and manual entry still works. Descriptions are sent to Google, so only demo data is entered. |
+
+The decisions below come from the scoping of the manager calendar (`apps/web/tasks/008-MANAGER-CALENDAR`), confirmed on 2026-11-27. They replace the earlier rule that the calendar has no dragging (MGR-16 and AC-13 are amended), and the calendar delivers MGR-3.
+
+| ID | Topic | Decision |
+| --- | --- | --- |
+| A-57 | Layout | The calendar is a resource timeline with technicians as rows and three views: Day, Week and Month. Navigation is Previous, Next and Today with a date label. View, date, filters and the open order live in the URL (`view`, `date`, `q`, `availability`, `specialization`, `order`). The calendar has a fixed height and scrolls inside itself on both axes, with a sticky hour header and a sticky technician column. The interface is in English (AC-19) and uses the `docs/Design.md` tokens, so breaks use the amber Break colors. |
+| A-58 | Drag and drop scope | **Day:** a drop sets the technician and the start time, snapped to 15 minutes, and the duration comes from the order. **Week:** a drop on a day cell sets the technician and the date, and the order keeps its clock time in Ljubljana. **Month:** read only. Clicking a cell opens that day in Day view. |
+| A-59 | Drop confirmation and several technicians | A drop opens a popover with the order summary and the new slot, the dropped technician already ticked, Add technicians (the other technicians, each marked free or busy for that slot as defined in A-49), the MGR-7 overlap warning, and Cancel and Assign. An order with several technicians shows one block in each technician's row, and they all share one appointment. The order leaves the unassigned list once it has at least one technician. |
+| A-60 | Changing existing blocks | Only `new`, `waiting` and `scheduled` blocks can be changed (A-7). The manager can move a block in time; move it to another row, which replaces that technician, so the order returns to `waiting`; resize it by its right edge, 15 to 480 minutes in 15-minute steps; or drag it back to the unassigned panel, which removes that technician, and the order returns to `new` when nobody is left. Every change is confirmed in a small popover that names who will be notified. Moving the time of an order with several technicians moves all of its blocks. `in_progress`, `completed` and `cancelled` blocks cannot be dragged or resized. |
+| A-61 | Past slots | Orders can be dropped or moved into a slot that has already started. |
+| A-62 | Planned against actual | Once a technician starts, their block is filled from their own `started_at` to their `finished_at`. Until they finish, it runs to now and grows live. The planned slot stays behind it as a dashed outline. Breaks (MGR-15) appear as Break blocks at their actual times. |
+| A-63 | Confirmation state on a block | Each state looks different, and a tooltip names it. Pending: faded, with a dashed border and a clock icon. Accepted: normal. Decline requested: red border and an alert icon. |
+| A-64 | Unassigned panel | The panel lists every `new` order, whatever the visible range, sorted by priority, then by appointment. Each card shows the category icon, job title, client and address, duration, a priority badge, an Overdue tag when the appointment has passed, and a drag handle. Search filters on the client side. With no orders, the panel shows an empty state, and a dashed drop zone receives blocks dragged back. |
+| A-65 | Technician column | Each row shows the initials avatar, name, specializations and availability (A-11). For the visible range it also shows scheduled hours and the order count, such as `5 h 30 min · 3 orders` (MGR-3, no percentage). The column has a search box, an availability filter and a specialization filter. |
+| A-66 | Day hours | Day view opens on the company's working hours (`work_start` to `work_end`, or 08:00 to 16:00 when they are not set). The rest of the day, 00:00 to 24:00, is reachable by horizontal scrolling. On today, a red now line with a time badge appears, and the view scrolls to it. |
+| A-67 | Week and Month views | **Week:** technician rows by Monday-to-Sunday columns, with compact blocks (icon, title, time) inside each day cell. **Month:** technician rows by the days of the month. Each cell shows the order count and scheduled hours, shaded by load, and links to Day view. |
+| A-68 | Opening an order | Clicking a block opens the existing order details panel on the calendar page (`?order=<id>`). The panel takes the place of the unassigned panel while it is open. Edit works as on `/orders`. |
+| A-69 | Hidden orders | `cancelled` orders do not appear on the calendar. `completed` orders appear with their actual times. *(Assumption, to be confirmed or corrected.)* |
 
 ## 14. Risks
 

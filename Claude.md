@@ -7,7 +7,7 @@ Read the relevant file before changing anything:
 
 - Product requirements: `docs/PRD.md`
 - Architecture and tech: `docs/Tech.md`
-- Database schema and access rules: `docs/DB.md`
+- Database schema and access rules: `docs/db.md`
 - UI and design rules: `docs/Design.md`
 - Feature specifications for web app: `apps/web/tasks/`
 - Feature specifications for mobile app: `apps/mobile/tasks/`

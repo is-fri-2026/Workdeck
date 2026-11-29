@@ -83,7 +83,7 @@ TypeScript is pinned because the npm `latest` version (7.0.2) is outside the ran
 | Styling | Tailwind CSS | 4.x | Design tokens and layout |
 | Components | shadcn/ui | CLI 4.x | Shared UI components |
 | Icons | `lucide-react` | 1.x | Outline icons (`docs/Design.md` section 6.1) |
-| Calendar | `react-big-calendar` | 1.20 | Manager calendar |
+| Drag and drop | `@dnd-kit/core` | 6.3.1 (checked at install, 2026-11-27) | Scheduling on the manager calendar (section 7.5) |
 | Charts | shadcn/ui Chart on `recharts` | 3.x | Technician weekly charts (A-34) and dashboard mini charts (A-43) |
 | Font | Inter through `next/font` | | With the `latin` and `latin-ext` subsets |
 | AI | Vercel AI SDK (`ai`) | 7.x | AI order drafting (MGR-19, section 7.6) |
@@ -282,8 +282,9 @@ Route groups in `apps/web/src/app/` separate the roles: `(auth)`, `(admin)`, and
 | `/team/[id]` | `(manager)` | Manager. Technician profile, stats, recent orders, weekly charts, Assign work order, and account actions. A technician of another company, a deactivated one, or an unknown ID is a 404. | Task 004 |
 | `/team/[id]/orders` | `(manager)` | Manager. All orders of one technician with filters. | Task 004 |
 | `/orders` | `(manager)` | Manager. All company orders with status filters (including the Open and Active groups), a priority filter, search and a date range. A selected order opens in a details panel (beside the list from 1280 px, a sheet below), with edit and cancel. | Task 005 |
+| `/calendar` | `(manager)` | Manager. Technician timeline in Day, Week and Month views, with the unassigned orders panel and drag-and-drop scheduling. A selected order opens in the details panel in place of the unassigned panel. | Task 008 |
 
-Admin list filters live in the URL (`q`, `manager`, `status`, `company`, `action`, `page`), so they survive a reload. The same holds for the manager screens: `/team` uses `q`, `status`, `specialization` and `page`. `/team/[id]` uses `week` (the Monday as `YYYY-MM-DD`). `/team/[id]/orders` uses `q`, `status`, `priority`, `category`, `from`, `to` (appointment dates, `YYYY-MM-DD`) and `page`. `/orders` uses `q`, `status`, `priority`, `from`, `to`, `finished`, `page`, `order` (the ID of the order open in the details panel) and `edit` (`1` opens the Edit sheet of that order). `status` also takes the groups `open` and `active` (A-44), and `finished` is a finish day (`YYYY-MM-DD`).
+Admin list filters live in the URL (`q`, `manager`, `status`, `company`, `action`, `page`), so they survive a reload. The same holds for the manager screens: `/team` uses `q`, `status`, `specialization` and `page`. `/team/[id]` uses `week` (the Monday as `YYYY-MM-DD`). `/team/[id]/orders` uses `q`, `status`, `priority`, `category`, `from`, `to` (appointment dates, `YYYY-MM-DD`) and `page`. `/orders` uses `q`, `status`, `priority`, `from`, `to`, `finished`, `page`, `order` (the ID of the order open in the details panel) and `edit` (`1` opens the Edit sheet of that order). `status` also takes the groups `open` and `active` (A-44), and `finished` is a finish day (`YYYY-MM-DD`). `/calendar` uses `view` (`day`, `week` or `month`), `date` (`YYYY-MM-DD`), `q`, `availability`, `specialization` and `order` (A-57).
 
 ### 7.2 Sessions and access
 
@@ -310,18 +311,21 @@ Server Components read through table selects and the read functions, and create 
 
 A Client Component in the manager layout subscribes to the private channel `company:{company_id}:orders`. On `order_changed`, and after a reconnect, it calls `router.refresh()`. The call is debounced by about one second, because one database function can send several events.
 
+Since task 008 this is `ManagerRealtime` in `components/manager/manager-realtime.tsx`, the web app's first subscription. It uses the browser client from `lib/supabase/client.ts` (`createBrowserClient`), which reads the session from the cookies that `proxy.ts` refreshes. Its background token refresh is off, so the proxy stays the one place that refreshes tokens in the background. It calls `supabase.realtime.setAuth()` before `subscribe` (section 15.2).
+
 The notification center gets its first list from the server, then adds each `notification_created` payload from `user:{user_id}:notifications` without a page reload (AC-16).
 
 ### 7.5 Manager calendar
 
-`react-big-calendar` with the date-fns localizer covers MGR-14 to MGR-16 and AC-13.
+A custom resource timeline covers MGR-3, MGR-14 to MGR-16 and AC-13 (A-57 to A-69). Calendar libraries lay technicians out as columns, and the prototype needs them as rows, so the timeline is built from CSS grid, `date-fns` and `@date-fns/tz`, with `@dnd-kit/core` for dragging. The components live in `src/components/manager/calendar/`, and the pure math in `src/lib/calendar.ts`.
 
-- **Views:** day, week, and month, with weeks starting on Monday. The drag-and-drop addon is not installed, and selecting empty slots is off.
-- **Entries:** one event per assigned technician on an order, colored by category through `eventPropGetter`, and one event per `technician_breaks` row at its actual time, with the Break colors. `onSelectEvent` opens the order, and a break with no linked order opens nothing.
-- **Technicians:** the `resources` prop gives each technician a column in the time-grid views, and month entries include the technician's name.
-- **Data:** the view and date live in the URL, so the server loads the visible range.
-- **Time zone:** the library uses the browser's zone, so each time is first converted to a `Date` whose local fields match `Europe/Ljubljana`.
-- **Styling:** the library's stylesheet is overridden with the tokens from `docs/Design.md`.
+- **Views:** Day, Week and Month, with technicians as rows and weeks starting on Monday. One scroll container holds the grid, with a sticky hour header and a sticky technician column.
+- **Day positions:** a block's left edge and width come from real instants against the start of the Ljubljana day, so the 23-hour and 25-hour days around a daylight saving change are drawn correctly. Overlapping blocks and breaks in one row get their own lanes (`layoutLanes`).
+- **Dragging:** a `DndContext` with the pointer and keyboard sensors. Unassigned cards, changeable blocks, and their right-edge resize handles are draggable. Day rows, Week day cells and the unassigned panel are drop targets. `pointerToSlot` snaps a Day drop to 15 minutes, and `weekDropStart` keeps the Ljubljana clock time on a Week drop.
+- **Writes:** every drop is confirmed in a popover, then the Server Action `scheduleOrder` in `app/(manager)/calendar/actions.ts` calls `schedule_work_order`, one atomic write for the slot and the technicians (`docs/DB.md` section 8.2). `useOptimistic` shows the change until the revalidated page arrives, and reverts it on an error.
+- **Entries:** `get_calendar_entries` gives one row per order and technician, and `technician_breaks` are read directly through RLS. A started block is filled from the technician's own start to their finish, or to now while they work, over a dashed outline of the planned slot (A-62).
+- **Free or busy:** the assign popover marks technicians with `overlaps` and `conflictsAt` from `lib/ai/schedule.ts` over the entries already loaded (A-49). The MGR-7 warning comes from the server through `checkScheduleConflicts`.
+- **Data:** the view, date, filters and open order live in the URL, so the server loads the visible range. Realtime (section 7.4) refreshes the page when an order changes.
 
 ### 7.6 AI order drafting
 
@@ -517,7 +521,7 @@ Release in this order, because both apps depend on the backend: apply migrations
 | T-2 | Shared code | No shared package. Each app keeps its own copies (section 5.3). |
 | T-3 | Web data | Server Components read, Server Actions write, and Broadcast triggers `router.refresh()`. |
 | T-4 | Mobile data | TanStack Query. |
-| T-5 | Web calendar | `react-big-calendar`. |
+| T-5 | Web calendar | A custom timeline from CSS grid, `date-fns` and `@date-fns/tz`, with `@dnd-kit/core` for drag and drop (section 7.5). Changed on 2026-11-27 from `react-big-calendar`, which shows technicians as columns and cannot produce the prototype's rows. |
 | T-6 | Mobile calendar and chart | A custom weekly view, and `react-native-gifted-charts`. |
 | T-7 | Photo source | Camera and gallery. The PRD did not settle this, so it is a new product decision to add to PRD section 13. |
 | T-8 | Environments | One hosted Supabase project. |
@@ -540,7 +544,6 @@ These need a real project or device.
 | Private Broadcast channels connect without `supabase.realtime.setAuth()` | First subscription | Call `setAuth()` before `subscribe` |
 | `verify_jwt = false` applies to `send-push` when deployed through the MCP, and the Vault key is the one named `default` | First push | Correct the function setting or the Vault secret |
 | Vercel blocks Amil's commits as expected, and accepts pnpm 12 | First deployment | Update section 13.1 |
-| `react-big-calendar` works with date-fns 4, and `resources` works in day and week views. Its README documents date-fns 2. | Before the calendar | Use its Day.js localizer, or one calendar per technician |
 | `@date-fns/tz` 1.5 still needs these polyfills on the current Hermes. The list comes from the 1.3.1 README. | First mobile date screen | Adjust the import list |
 | Inter displays č, ć, š, ž, and đ on Android | First mobile screen | Load a font file that includes Latin Extended |
 | MapLibre 11 with OpenFreeMap on Android | Before the map feature | Replace the tile source, or use an earlier MapLibre version |
@@ -561,4 +564,4 @@ Checked on 2026-11-07, along with current package data from the npm registry.
 - **Vercel:** [Hobby plan](https://vercel.com/docs/plans/hobby), [commits not triggering deployments](https://vercel.com/kb/guide/commits-not-triggering-deployments)
 - **Maps:** [openrouteservice host deprecation](https://ask.openrouteservice.org/t/deprecating-api-openrouteservice-org-in-favour-of-api-heigit-org/7912), [old host shutdown notice](https://ask.openrouteservice.org/t/new-web-client-shutting-down-old-clients/8072), [openrouteservice plans](https://openrouteservice.org/plans/), [MapLibre React Native with Expo](https://maplibre.org/maplibre-react-native/docs/setup/expo), [OpenFreeMap quick start](https://openfreemap.org/quick_start/)
 - **AI:** the AI SDK docs shipped in `node_modules/ai/docs` (version 7.0.183, checked 2026-11-27), [Gemini API rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)
-- **Libraries:** [NativeWind installation](https://www.nativewind.dev/docs/getting-started/installation), [React Native Reusables](https://github.com/founded-labs/react-native-reusables), [`react-big-calendar`](https://github.com/jquense/react-big-calendar), [`@date-fns/tz` README](https://app.unpkg.com/@date-fns/tz@1.3.1/files/README.md)
+- **Libraries:** [NativeWind installation](https://www.nativewind.dev/docs/getting-started/installation), [React Native Reusables](https://github.com/founded-labs/react-native-reusables), [`@dnd-kit/core`](https://docs.dndkit.com/), [`@date-fns/tz` README](https://app.unpkg.com/@date-fns/tz@1.3.1/files/README.md)
