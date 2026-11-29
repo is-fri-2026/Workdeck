@@ -10,13 +10,15 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from "@/components/ui/pagination";
+import { cn } from "@/lib/utils";
 
 type TeamPaginationProps = {
   currentPage: number;
   totalPages: number;
+  className?: string;
 };
 
-export function TeamPagination({ currentPage, totalPages }: TeamPaginationProps) {
+export function TeamPagination({ currentPage, totalPages, className }: TeamPaginationProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
@@ -33,7 +35,7 @@ export function TeamPagination({ currentPage, totalPages }: TeamPaginationProps)
   const pages = getPageNumbers(currentPage, totalPages);
 
   return (
-    <Pagination className="mt-6">
+    <Pagination className={cn("mt-6", className)}>
       <PaginationContent>
         {currentPage > 1 && (
           <PaginationItem>

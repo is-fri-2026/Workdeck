@@ -8,9 +8,11 @@ import { Input } from "@/components/ui/input";
 import { MAX_CHECKLIST_ITEMS, MAX_CHECKLIST_LABEL } from "@/lib/schemas/work-order";
 import { cn } from "@/lib/utils";
 
+export type ChecklistRow = { id: string | null; label: string };
+
 type ChecklistInputProps = {
-  value: string[];
-  onChange: (items: string[]) => void;
+  value: ChecklistRow[];
+  onChange: (items: ChecklistRow[]) => void;
 };
 
 /** Add, remove and reorder checklist rows. Empty rows are dropped on save (PRD 6.1). */
@@ -27,12 +29,12 @@ export function ChecklistInput({ value, onChange }: ChecklistInputProps) {
 
   function add() {
     if (atLimit) return;
-    onChange([...value, ""]);
+    onChange([...value, { id: null, label: "" }]);
     focusRow(value.length);
   }
 
   function update(index: number, label: string) {
-    onChange(value.map((item, i) => (i === index ? label : item)));
+    onChange(value.map((item, i) => (i === index ? { ...item, label } : item)));
   }
 
   function remove(index: number) {
@@ -51,7 +53,7 @@ export function ChecklistInput({ value, onChange }: ChecklistInputProps) {
     <div className="flex flex-col gap-2">
       {value.length > 0 && (
         <ul ref={listRef} className="flex flex-col gap-2">
-          {value.map((label, index) => (
+          {value.map(({ label }, index) => (
             <li key={`${baseId}-${index}`} className="flex items-center gap-1.5">
               <span className="w-6 shrink-0 text-right text-xs text-muted-foreground tabular-nums" aria-hidden="true">
                 {index + 1}.

@@ -391,6 +391,10 @@ The decisions below come from the scoping of the administrator dashboard (`apps/
 | A-35 | Technician password | A manager can always give a technician a new temporary password. The button reads "Generate new password" while the technician has not signed in yet, and "Reset password" afterwards. |
 | A-36 | Technician orders | The profile lists the 5 most recently assigned orders. The full list is sorted by appointment, newest first, with 20 per page. |
 | A-37 | Contact number | The contact number of a work order is free text made of digits, spaces and `+ - / ( )`, with 6 to 15 digits. It does not follow the international format of A-26, which covers company and manager phones only. |
+| A-38 | Work orders list | `/orders` lists the company's orders, newest appointment first, 10 per page, with no sorting or per-page choice. Status filters show a count each, following the current search and date range. Search matches the order ID, job title, client name and client address. The date filter is a range of appointment days in Ljubljana time. |
+| A-39 | Order details panel | An order opens in a details panel selected through the URL, so a reload or Back keeps it open. It is read only: details, technicians with their own times, checklist, the order clock, photos, comments and the signature or its reason. A manager edit of start or finish times shows as "Entered by manager". |
+| A-40 | Editing an order | Edit order changes the details, the technicians and the checklist. Technicians are locked once the order is `In progress` (A-7). Only the parts that changed are saved, and technicians get one "Work order updated" notification per saved part. Checklist items that stay keep their ticks. `Completed` and `Cancelled` orders cannot be edited. |
+| A-41 | Cancelling an order | Cancel order is offered only for `New`, `Waiting` and `Scheduled` orders, after a confirmation. The order stays in the list as `Cancelled`, and its technicians get a "Work order cancelled" notification. Orders are never deleted (6.4). |
 
 ## 14. Risks
 

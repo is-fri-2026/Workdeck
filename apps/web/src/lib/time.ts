@@ -188,6 +188,24 @@ export function zonedDateTimeToIso(date: string, time: string): string {
   return utc(instant);
 }
 
+/**
+ * A date filter as one label: "Any date", "12 Nov 2026", "12 – 15 Nov 2026",
+ * "From 12 Nov 2026", or "Until 15 Nov 2026". Both ends are "yyyy-MM-dd" or "".
+ */
+export function formatDayRange(from: string, to: string): string {
+  const first = from ? parseDay(from) : null;
+  const last = to ? parseDay(to) : null;
+  if (!first && !last) return "Any date";
+  if (first && !last) return `From ${formatDate(first)}`;
+  if (!first && last) return `Until ${formatDate(last)}`;
+  if (!first || !last) return "Any date";
+  if (dayString(first) === dayString(last)) return formatDate(first);
+  const sameMonth = first.getMonth() === last.getMonth() && first.getFullYear() === last.getFullYear();
+  return sameMonth
+    ? `${format(first, "d", { in: inAppZone })} – ${formatDate(last)}`
+    : `${formatDate(first)} – ${formatDate(last)}`;
+}
+
 /** "Monday, 9 Nov" for a "yyyy-MM-dd" day. */
 export function formatDayLong(day: string): string {
   const date = parseDay(day);

@@ -1048,6 +1048,62 @@ export type Database = {
         }
         Returns: string
       }
+      cancel_work_order: { Args: { p_order_id: string }; Returns: undefined }
+      get_work_order_counts: {
+        Args: { p_from?: string; p_search?: string; p_to?: string }
+        Returns: {
+          order_count: number
+          status: Database["public"]["Enums"]["order_status"]
+        }[]
+      }
+      get_work_orders: {
+        Args: {
+          p_from?: string
+          p_limit?: number
+          p_offset?: number
+          p_search?: string
+          p_status?: Database["public"]["Enums"]["order_status"]
+          p_to?: string
+        }
+        Returns: {
+          category: Database["public"]["Enums"]["order_category"]
+          client_address: string
+          client_name: string
+          estimated_minutes: number
+          id: string
+          job_title: string
+          order_code: string
+          priority: Database["public"]["Enums"]["order_priority"]
+          scheduled_end: string
+          scheduled_start: string
+          status: Database["public"]["Enums"]["order_status"]
+          technician_names: string[]
+          total_count: number
+        }[]
+      }
+      set_checklist_items: {
+        Args: { p_items: Json; p_order_id: string }
+        Returns: undefined
+      }
+      set_order_technicians: {
+        Args: { p_order_id: string; p_technician_ids: string[] }
+        Returns: undefined
+      }
+      update_work_order: {
+        Args: {
+          p_category: Database["public"]["Enums"]["order_category"]
+          p_client_address: string
+          p_client_name: string
+          p_contact_number: string
+          p_description: string
+          p_estimated_minutes: number
+          p_job_title: string
+          p_order_id: string
+          p_priority: Database["public"]["Enums"]["order_priority"]
+          p_scheduled_start: string
+        }
+        Returns: undefined
+      }
       update_company: {
         Args: {
           p_address: string

@@ -15,15 +15,24 @@ type ScheduleConflictAlertProps = {
   date: string;
   time: string;
   minutes: number;
+  /** The order being edited. It is left out of the check. */
+  excludeOrderId?: string;
 };
 
 /**
  * Names accepted, open orders that overlap the appointment. It is a warning
  * only, so it never blocks Create order (MGR-7, AC-12, Design.md 5.8).
  */
-export function ScheduleConflictAlert({ technicians, technicianIds, date, time, minutes }: ScheduleConflictAlertProps) {
+export function ScheduleConflictAlert({
+  technicians,
+  technicianIds,
+  date,
+  time,
+  minutes,
+  excludeOrderId,
+}: ScheduleConflictAlertProps) {
   const [conflicts, setConflicts] = useState<ScheduleConflict[]>([]);
-  const key = `${technicianIds.join(",")}|${date}|${time}|${minutes}`;
+  const key = `${technicianIds.join(",")}|${date}|${time}|${minutes}|${excludeOrderId ?? ""}`;
 
   useEffect(() => {
     let cancelled = false;
@@ -33,7 +42,7 @@ export function ScheduleConflictAlert({ technicians, technicianIds, date, time, 
         return;
       }
       try {
-        const result = await checkScheduleConflicts({ technicianIds, date, time, minutes });
+        const result = await checkScheduleConflicts({ technicianIds, date, time, minutes, excludeOrderId });
         if (!cancelled) setConflicts(result.ok ? result.data : []);
       } catch {
         // The check is advisory. If it fails, the form works without a warning.
@@ -70,7 +79,7 @@ export function ScheduleConflictAlert({ technicians, technicianIds, date, time, 
             </li>
           ))}
         </ul>
-        <p className="mt-1.5">You can still create the order.</p>
+        <p className="mt-1.5">You can still {excludeOrderId ? "save" : "create"} the order.</p>
       </AlertDescription>
     </Alert>
   );

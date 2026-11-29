@@ -39,6 +39,7 @@ export type ErrorCode =
   | "invalid_input"
   | "invalid_technician"
   | "order_not_found"
+  | "invalid_order_state"
   | "open_orders_exist"
   | "email_exists"
   | "weak_password"
@@ -54,6 +55,7 @@ const ERROR_MESSAGES: Record<ErrorCode, string> = {
   invalid_input: "Some details are not valid. Check the form and try again.",
   invalid_technician: "A selected technician is no longer active. Reload the page and try again.",
   order_not_found: "This work order no longer exists.",
+  invalid_order_state: "This work order can no longer be changed in its current status. Reload the page.",
   open_orders_exist: "This technician has open work orders. Reassign or finish them first.",
   email_exists: "An account with this email already exists.",
   weak_password: "This password is too weak. Choose a longer one.",

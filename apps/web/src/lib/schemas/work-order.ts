@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ORDER_CATEGORIES, ORDER_PRIORITIES, type OrderCategory, type OrderPriority } from "@/lib/labels";
-import { zonedDateTimeToIso } from "@/lib/time";
+import { formatTime, todayString, zonedDateTimeToIso } from "@/lib/time";
 import { requiredText } from "./fields";
 
 /*
@@ -46,17 +46,27 @@ export const orderFormSchema = z.object({
     .min(15, { error: "Choose a duration." })
     .max(480, { error: "Choose a duration." }),
   technician_ids: z.array(z.uuid()).max(100),
+  // An item with an ID is an existing one, so it keeps its tick when edited.
   checklist: z
-    .array(z.string().trim().max(MAX_CHECKLIST_LABEL, { error: `Use at most ${MAX_CHECKLIST_LABEL} characters.` }))
+    .array(
+      z.object({
+        id: z.uuid().nullable(),
+        label: z.string().trim().max(MAX_CHECKLIST_LABEL, { error: `Use at most ${MAX_CHECKLIST_LABEL} characters.` }),
+      }),
+    )
     .max(MAX_CHECKLIST_ITEMS, { error: `At most ${MAX_CHECKLIST_ITEMS} checklist items.` }),
 });
+
+/** Editing uses the same fields and rules as creating. */
+export const editOrderSchema = orderFormSchema;
 
 /** What the form holds: the category is "" until one is chosen. */
 export type OrderFormInput = z.input<typeof orderFormSchema>;
 /** What a valid form produces. */
 export type OrderFormValues = z.output<typeof orderFormSchema>;
 
-export function emptyOrderForm(technicianId: string, today: string): OrderFormInput {
+/** A blank form. Without a technician ID nobody is preselected. */
+export function emptyOrderForm(today: string, technicianId?: string): OrderFormInput {
   return {
     job_title: "",
     client_name: "",
@@ -68,7 +78,7 @@ export function emptyOrderForm(technicianId: string, today: string): OrderFormIn
     date: today,
     time: "",
     minutes: 60,
-    technician_ids: [technicianId],
+    technician_ids: technicianId ? [technicianId] : [],
     checklist: [],
   };
 }
@@ -86,6 +96,61 @@ export function toCreateOrderArgs(values: OrderFormValues) {
     p_scheduled_start: zonedDateTimeToIso(values.date, values.time),
     p_estimated_minutes: values.minutes,
     p_technician_ids: values.technician_ids,
-    p_checklist: values.checklist.map((label) => label.trim()).filter(Boolean),
+    p_checklist: values.checklist.map((item) => item.label.trim()).filter(Boolean),
+  };
+}
+
+/** The arguments of `update_work_order` from validated form values. */
+export function toUpdateOrderArgs(orderId: string, values: OrderFormValues) {
+  const args = toCreateOrderArgs(values);
+  return {
+    p_order_id: orderId,
+    p_job_title: args.p_job_title,
+    p_client_name: args.p_client_name,
+    p_client_address: args.p_client_address,
+    p_contact_number: args.p_contact_number,
+    p_description: args.p_description,
+    p_priority: args.p_priority,
+    p_category: args.p_category,
+    p_scheduled_start: args.p_scheduled_start,
+    p_estimated_minutes: args.p_estimated_minutes,
+  };
+}
+
+/** The `set_checklist_items` payload. The database drops blank labels. */
+export function toChecklistPayload(values: OrderFormValues) {
+  return values.checklist.map((item) => ({ id: item.id, label: item.label.trim() }));
+}
+
+/** A stored order, as the Edit form needs it. */
+export type EditableOrder = {
+  job_title: string;
+  client_name: string;
+  client_address: string;
+  contact_number: string;
+  description: string | null;
+  priority: OrderPriority;
+  category: OrderCategory;
+  scheduled_start: string;
+  estimated_minutes: number | null;
+  technician_ids: string[];
+  checklist: { id: string; label: string }[];
+};
+
+/** What the Edit form starts with. */
+export function orderToForm(order: EditableOrder): OrderFormInput {
+  return {
+    job_title: order.job_title,
+    client_name: order.client_name,
+    client_address: order.client_address,
+    contact_number: order.contact_number,
+    description: order.description ?? "",
+    priority: order.priority,
+    category: order.category,
+    date: todayString(new Date(order.scheduled_start)),
+    time: formatTime(order.scheduled_start),
+    minutes: order.estimated_minutes ?? 60,
+    technician_ids: order.technician_ids,
+    checklist: order.checklist.map((item) => ({ id: item.id, label: item.label })),
   };
 }
