@@ -1,0 +1,14 @@
+{
+  "private": true,
+  "packageManager": "pnpm@12.18.0",
+  "scripts": {
+    "dev": "pnpm --filter web dev",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint"
+  },
+  "devDependencies": {
+    "@supabase/supabase-js": "^2.119.0",
+    "tsx": "^4.23.15",
+    "vitest": "^5.1.0"
+  }
+}

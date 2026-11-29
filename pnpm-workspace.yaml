@@ -1,0 +1,8 @@
+packages:
+  - apps/*
+
+# Prebuilt binaries are used; their install scripts are not needed.
+allowBuilds:
+  esbuild: true
+  sharp: false
+  unrs-resolver: false
