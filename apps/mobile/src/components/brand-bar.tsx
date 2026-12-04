@@ -6,12 +6,14 @@ import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 
 type Props = {
-  hasUnread: boolean;
+  unreadCount: number;
   onBellPress: () => void;
 };
 
+const TABULAR = { fontVariant: ['tabular-nums' as const] };
+
 // Logo, "Workdeck" and the notifications bell, on the navy header of Home and Calendar.
-export function BrandBar({ hasUnread, onBellPress }: Props) {
+export function BrandBar({ unreadCount, onBellPress }: Props) {
   return (
     <View className="flex-row items-center justify-between">
       <View className="flex-row items-center gap-2">
@@ -21,13 +23,21 @@ export function BrandBar({ hasUnread, onBellPress }: Props) {
       <View className="flex-row items-center gap-1">
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={hasUnread ? 'Notifications, you have unread notifications' : 'Notifications'}
+          accessibilityLabel={
+            unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'
+          }
           className="size-12 items-center justify-center rounded-full active:bg-white/10"
           onPress={onBellPress}>
           <View>
             <Icon as={Bell} size={24} className="text-white" />
-            {hasUnread ? (
-              <View className="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border border-navy bg-destructive" />
+            {unreadCount > 0 ? (
+              <View className="absolute -right-2 -top-1.5 min-h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1">
+                <Text
+                  className="text-[11px] font-semibold leading-[14px] text-white"
+                  style={TABULAR}>
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </Text>
+              </View>
             ) : null}
           </View>
         </Pressable>

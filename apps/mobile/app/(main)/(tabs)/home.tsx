@@ -13,8 +13,9 @@ import {
 } from '@/features/dashboard/dashboard-logic';
 import { OrderCard } from '@/features/dashboard/order-card';
 import { OrdersEmpty, OrdersError, OrdersSkeleton } from '@/features/dashboard/dashboard-states';
+import { useUnreadNotifications } from '@/features/notifications/queries';
 import { googleMapsDirectionsUrl } from '@/features/orders/google-maps';
-import { useTodayOrders, useUnreadNotifications } from '@/features/orders/queries';
+import { useTodayOrders } from '@/features/orders/queries';
 import { colors } from '@/lib/colors';
 import { formatLongDate } from '@/lib/time';
 
@@ -76,7 +77,7 @@ export default function HomeTab() {
           greeting={greetingFor(now)}
           firstName={firstName(fullName)}
           longDate={formatLongDate(now)}
-          hasUnread={(unread.data ?? 0) > 0}
+          unreadCount={unread.data ?? 0}
           stats={orders.isSuccess ? summarize(list) : null}
           onBellPress={() => router.push('/notifications')}
         />

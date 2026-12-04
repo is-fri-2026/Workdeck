@@ -63,6 +63,31 @@ export function formatTime(date: DateInput): string {
   return format(inAppZone(date), 'HH:mm');
 }
 
+/**
+ * `Just now`, `5 min ago`, `3 h ago`, `Yesterday, 14:20`, `10 Nov, 09:30` or, from another
+ * year, `10 Nov 2025, 09:30`. Days and years are Ljubljana calendar days and years.
+ */
+export function formatRelativeTime(date: DateInput, now: DateInput = new Date()): string {
+  const then = inAppZone(date);
+  const today = inAppZone(now);
+  const minutes = Math.floor((today.getTime() - then.getTime()) / 60_000);
+
+  // A time in the future (device clock behind the server) also reads as "Just now".
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  if (dayKey(then) === dayKey(today)) return `${Math.floor(minutes / 60)} h ago`;
+
+  const yesterday = new TZDate(
+    today.getFullYear(),
+    today.getMonth(),
+    today.getDate() - 1,
+    APP_TIME_ZONE,
+  );
+  if (dayKey(then) === dayKey(yesterday)) return `Yesterday, ${formatTime(then)}`;
+
+  return format(then, then.getFullYear() === today.getFullYear() ? 'd MMM, HH:mm' : 'd MMM yyyy, HH:mm');
+}
+
 /** `08:30 – 10:30` */
 export function formatTimeRange(start: DateInput, end: DateInput): string {
   return `${formatTime(start)} – ${formatTime(end)}`;

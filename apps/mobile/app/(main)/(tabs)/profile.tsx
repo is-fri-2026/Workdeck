@@ -6,7 +6,7 @@ import { ScrollView, View } from 'react-native';
 
 import { useAuth } from '@/features/auth/auth-provider';
 import { OrdersError } from '@/features/dashboard/dashboard-states';
-import { useUnreadNotifications } from '@/features/orders/queries';
+import { useUnreadNotifications } from '@/features/notifications/queries';
 import { ProfileHeader } from '@/features/profile/profile-header';
 import { ProfileMenuItem } from '@/features/profile/profile-menu-item';
 import { useMyProfileDetails } from '@/features/profile/queries';
@@ -24,7 +24,7 @@ export default function ProfileTab() {
 
   const { refetch: refetchUnread } = unread;
 
-  // Refetch the unread dot whenever the tab regains focus. The first focus is the initial load.
+  // Refetch the unread count whenever the tab regains focus. The first focus is the initial load.
   const firstFocus = useRef(true);
   useFocusEffect(
     useCallback(() => {
@@ -45,7 +45,7 @@ export default function ProfileTab() {
         <ProfileHeader
           fullName={profile?.full_name ?? ''}
           roleLabel={profile ? roleLabels[profile.role] : roleLabels.technician}
-          hasUnread={(unread.data ?? 0) > 0}
+          unreadCount={unread.data ?? 0}
           onBellPress={() => router.push('/notifications')}
           loading={details.isPending}
           details={

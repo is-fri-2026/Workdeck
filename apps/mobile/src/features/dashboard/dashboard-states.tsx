@@ -1,4 +1,4 @@
-import { ClipboardList, TriangleAlert } from 'lucide-react-native';
+import { ClipboardList, TriangleAlert, type LucideIcon } from 'lucide-react-native';
 import { View } from 'react-native';
 
 import { Button } from '@/components/ui/button';
@@ -25,10 +25,16 @@ export function OrdersSkeleton() {
   );
 }
 
-export function OrdersEmpty({ message = 'No work orders today' }: { message?: string }) {
+export function OrdersEmpty({
+  message = 'No work orders today',
+  icon = ClipboardList,
+}: {
+  message?: string;
+  icon?: LucideIcon;
+}) {
   return (
     <View className="items-center gap-2 px-6 py-12">
-      <Icon as={ClipboardList} size={32} className="text-subtle-foreground" />
+      <Icon as={icon} size={32} className="text-subtle-foreground" />
       <Text className="text-base font-semibold text-navy">{message}</Text>
     </View>
   );

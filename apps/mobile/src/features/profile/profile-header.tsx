@@ -14,7 +14,7 @@ import { initials } from '@/features/dashboard/dashboard-logic';
 type Props = {
   fullName: string;
   roleLabel: string;
-  hasUnread: boolean;
+  unreadCount: number;
   onBellPress: () => void;
   // null when loading failed (no detail lines).
   details: { email: string; company: string | null; phone: string | null } | null;
@@ -47,7 +47,7 @@ function DetailLine({
 export function ProfileHeader({
   fullName,
   roleLabel,
-  hasUnread,
+  unreadCount,
   onBellPress,
   details,
   loading,
@@ -56,7 +56,7 @@ export function ProfileHeader({
 
   return (
     <View className="bg-navy px-4 pb-8" style={{ paddingTop: insets.top + 8 }}>
-      <BrandBar hasUnread={hasUnread} onBellPress={onBellPress} />
+      <BrandBar unreadCount={unreadCount} onBellPress={onBellPress} />
 
       <View className="mt-5 items-center gap-3">
         <Avatar alt={fullName} className="size-20 border border-white/20">

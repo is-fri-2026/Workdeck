@@ -29,6 +29,7 @@ export const errorMessages = {
   sameEmail: 'This is already your email address.',
   emailInUse: 'This email is already in use.',
   profileLoadFailed: "We couldn't load your details.",
+  notificationsLoadFailed: "We couldn't load your notifications.",
 } as const;
 
 export type SignOutReason = 'deactivated' | 'not_technician' | 'no_profile';

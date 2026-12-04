@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { dayRange, formatClock, formatDuration, weekRange } from './time';
+import { dayRange, formatClock, formatDuration, formatRelativeTime, weekRange } from './time';
 
 const HOUR = 3_600_000;
 
@@ -31,6 +31,34 @@ describe('weekRange (Europe/Ljubljana, Monday weeks)', () => {
     const fall = weekRange('2026-10-25T12:00:00Z');
     expect(fall.from).toBe('2026-10-18T22:00:00.000Z'); // Mon 19 Oct 00:00 CEST
     expect(hoursBetween(fall)).toBe(169);
+  });
+});
+
+describe('formatRelativeTime (Europe/Ljubljana)', () => {
+  const now = '2026-11-12T12:00:00Z'; // 13:00 in Ljubljana
+
+  it('counts minutes, and treats under a minute or the future as "Just now"', () => {
+    expect(formatRelativeTime('2026-11-12T11:59:30Z', now)).toBe('Just now');
+    expect(formatRelativeTime('2026-11-12T12:05:00Z', now)).toBe('Just now');
+    expect(formatRelativeTime('2026-11-12T11:59:00Z', now)).toBe('1 min ago');
+    expect(formatRelativeTime('2026-11-12T11:00:01Z', now)).toBe('59 min ago');
+  });
+
+  it('counts whole hours on the same day', () => {
+    expect(formatRelativeTime('2026-11-12T11:00:00Z', now)).toBe('1 h ago');
+    expect(formatRelativeTime('2026-11-12T08:30:00Z', now)).toBe('3 h ago');
+  });
+
+  it('says "Yesterday" across Ljubljana midnight, even within one UTC day', () => {
+    // 23:00 on 10 Nov, seen at 00:30 on 11 Nov.
+    expect(formatRelativeTime('2026-11-10T22:00:00Z', '2026-11-10T23:30:00Z')).toBe(
+      'Yesterday, 23:00',
+    );
+  });
+
+  it('shows the date when older, and the year when it differs', () => {
+    expect(formatRelativeTime('2026-11-10T08:30:00Z', now)).toBe('10 Nov, 09:30');
+    expect(formatRelativeTime('2025-11-10T08:30:00Z', now)).toBe('10 Nov 2025, 09:30');
   });
 });
 

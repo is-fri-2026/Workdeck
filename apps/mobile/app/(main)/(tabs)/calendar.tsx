@@ -14,8 +14,8 @@ import { DayTimeline } from '@/features/calendar/day-timeline';
 import { MonthPickerDialog } from '@/features/calendar/month-picker-dialog';
 import { useWeekOrders, type CalendarOrder } from '@/features/calendar/queries';
 import { OrdersEmpty, OrdersError, OrdersSkeleton } from '@/features/dashboard/dashboard-states';
+import { useUnreadNotifications } from '@/features/notifications/queries';
 import { googleMapsDirectionsUrl } from '@/features/orders/google-maps';
-import { useUnreadNotifications } from '@/features/orders/queries';
 import { colors } from '@/lib/colors';
 import { dayKey, formatMonthYear } from '@/lib/time';
 
@@ -91,7 +91,7 @@ export default function CalendarTab() {
           />
         }>
         <CalendarHeader
-          hasUnread={(unread.data ?? 0) > 0}
+          unreadCount={unread.data ?? 0}
           onBellPress={() => router.push('/notifications')}
           monthLabel={formatMonthYear(dayKeyToDate(selectedDay))}
           onMonthPress={() => setPickerOpen(true)}

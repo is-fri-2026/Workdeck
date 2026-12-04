@@ -10,7 +10,7 @@ type Props = {
   greeting: string;
   firstName: string;
   longDate: string;
-  hasUnread: boolean;
+  unreadCount: number;
   stats: Stats; // null while loading or after an error
   onBellPress: () => void;
 };
@@ -32,7 +32,7 @@ export function DashboardHeader({
   greeting,
   firstName,
   longDate,
-  hasUnread,
+  unreadCount,
   stats,
   onBellPress,
 }: Props) {
@@ -40,7 +40,7 @@ export function DashboardHeader({
 
   return (
     <View className="bg-navy px-4 pb-5" style={{ paddingTop: insets.top + 8 }}>
-      <BrandBar hasUnread={hasUnread} onBellPress={onBellPress} />
+      <BrandBar unreadCount={unreadCount} onBellPress={onBellPress} />
 
       <View className="mt-4 gap-1">
         <Text className="text-2xl font-bold text-white">

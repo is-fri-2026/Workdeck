@@ -10,7 +10,7 @@ import type { DayKey } from './calendar-logic';
 import { WeekStrip } from './week-strip';
 
 type Props = {
-  hasUnread: boolean;
+  unreadCount: number;
   onBellPress: () => void;
   monthLabel: string; // month and year of the selected day, e.g. "November 2026"
   onMonthPress: () => void;
@@ -24,7 +24,7 @@ type Props = {
 const TABULAR = { fontVariant: ['tabular-nums' as const] };
 
 export function CalendarHeader({
-  hasUnread,
+  unreadCount,
   onBellPress,
   monthLabel,
   onMonthPress,
@@ -38,7 +38,7 @@ export function CalendarHeader({
 
   return (
     <View className="bg-navy px-4 pb-4" style={{ paddingTop: insets.top + 8 }}>
-      <BrandBar hasUnread={hasUnread} onBellPress={onBellPress} />
+      <BrandBar unreadCount={unreadCount} onBellPress={onBellPress} />
 
       <View className="mt-4 flex-row items-center justify-between gap-2">
         <Text role="heading" className="text-2xl font-bold text-white">

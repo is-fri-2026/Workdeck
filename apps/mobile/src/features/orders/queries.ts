@@ -35,21 +35,3 @@ export function useTodayOrders() {
 }
 
 export type TodayOrder = NonNullable<ReturnType<typeof useTodayOrders>['data']>[number];
-
-export function useUnreadNotifications() {
-  const { profile } = useAuth();
-  const userId = profile?.id ?? '';
-
-  return useQuery({
-    queryKey: ['unread-notifications', userId],
-    enabled: userId !== '',
-    queryFn: async () => {
-      const { count, error } = await supabase
-        .from('notifications')
-        .select('id', { count: 'exact', head: true })
-        .is('read_at', null);
-      if (error) throw error;
-      return count ?? 0;
-    },
-  });
-}

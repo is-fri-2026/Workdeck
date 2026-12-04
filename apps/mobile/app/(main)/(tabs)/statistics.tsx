@@ -7,7 +7,7 @@ import { RefreshControl, ScrollView, View } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { OrdersError } from '@/features/dashboard/dashboard-states';
-import { useUnreadNotifications } from '@/features/orders/queries';
+import { useUnreadNotifications } from '@/features/notifications/queries';
 import { MetricCard } from '@/features/statistics/metric-card';
 import { useMyStatistics, useWeeklyCompleted, type Period } from '@/features/statistics/queries';
 import { StatisticsHeader } from '@/features/statistics/statistics-header';
@@ -86,7 +86,7 @@ export default function StatisticsTab() {
           />
         }>
         <StatisticsHeader
-          hasUnread={(unread.data ?? 0) > 0}
+          unreadCount={unread.data ?? 0}
           onBellPress={() => router.push('/notifications')}
         />
 

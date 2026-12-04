@@ -1,6 +1,11 @@
 import { Stack } from 'expo-router';
 
+import { useNotificationsRealtime } from '@/features/notifications/realtime';
+
+// Only mounted for a signed-in technician.
 export default function MainLayout() {
+  useNotificationsRealtime();
+
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="(tabs)" />
