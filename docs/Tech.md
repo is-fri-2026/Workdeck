@@ -67,7 +67,7 @@ Version lines are the current releases on the date above. For Expo-managed packa
 | Workspace | pnpm workspaces | 12.x | Monorepo with one lockfile |
 | Language | TypeScript | 6.0.3, pinned | Both apps and scripts |
 | Database client | `@supabase/supabase-js` | 2.119 (DB.md needs 2.102 or later) | Reads, RPC, Auth, Storage, Realtime |
-| Forms | React Hook Form, Zod | 7.x, 4.x | Form state and input validation |
+| Forms | React Hook Form, Zod, `@hookform/resolvers` | 7.x, 4.x, 7.x | Form state and input validation. Edge Functions validate their input with the same Zod major, as `npm:zod@4`. |
 | Dates | `date-fns`, `@date-fns/tz` | 4.x, 1.5 | Formatting and `Europe/Ljubljana` math |
 | Scripts | `tsx` | 4.x | `scripts/*.ts` |
 | Unit tests | Vitest | 5.x | Rare pure-function tests only (section 14) |
@@ -83,11 +83,14 @@ TypeScript is pinned because the npm `latest` version (7.0.2) is outside the ran
 | Styling | Tailwind CSS | 4.x | Design tokens and layout |
 | Components | shadcn/ui | CLI 4.x | Shared UI components |
 | Icons | `lucide-react` | 1.x | Outline icons (`docs/Design.md` section 6.1) |
-| Calendar | `react-big-calendar` | 1.20 | Manager calendar |
+| Drag and drop | `@dnd-kit/core` | 6.3.1 (checked at install, 2026-11-27) | Scheduling on the manager calendar (section 7.5) |
+| Charts | shadcn/ui Chart on `recharts` | 3.x | Technician weekly charts (A-34) and dashboard mini charts (A-43) |
 | Font | Inter through `next/font` | | With the `latin` and `latin-ext` subsets |
+| AI | Vercel AI SDK (`ai`) | 7.x | AI order drafting (MGR-19, section 7.6) |
+| AI provider | `@ai-sdk/google` | 4.x | Gemini models for the AI SDK |
 | Lint | ESLint with `eslint-config-next` | 16.4 | `pnpm lint` |
 
-The web app has no chart library, because MGR-1 to MGR-3 show plain values.
+Charts on the web use the shadcn/ui Chart component, which wraps `recharts`. Metric cards show plain values and use no chart, except the dashboard's completed and average cards, which add a 7-day mini chart (A-43). The dashboard's urgent and active cards add a split by status (A-43), fed by `get_work_order_counts`. It has no axes or tooltip, only a bar per labelled row, so it is plain HTML in `DashboardStatusSplit` rather than a `recharts` chart.
 
 ### 2.3 Mobile
 
@@ -127,6 +130,7 @@ The web app has no chart library, because MGR-1 to MGR-3 show plain values.
 | Map tiles | OpenFreeMap | Free, no key | Map display |
 | Geocoding and routes | openrouteservice on `api.heigit.org` | Standard (free) | Coordinates and routes |
 | Driving | Google Maps URLs | No key | Route opened outside the app |
+| AI | Gemini API through Google AI Studio | Free | AI order drafting (section 7.6) |
 
 ### 2.5 Deliberately not used
 
@@ -251,15 +255,36 @@ Functions called by users are written as `export default { fetch: withSupabase({
 
 `send-push` is called by the database, so it uses `withSupabase({ auth: 'secret' }, ...)`, with `verify_jwt = false` under `[functions.send-push]` in `supabase/config.toml`. This mode compares the `apikey` header with the secret key named `default`, so the Vault `secret_key` must hold that key.
 
+Checked on 2026-11-08 with the first functions (`create-company`, `create-account`, `reset-password`, `deactivate-account`, `change-password`):
+
+- User tokens are signed with ES256 and carry a key ID, which `withSupabase({ auth: 'user' })` requires. The gateway accepts them with `verify_jwt = true`, so these functions keep the default.
+- `deploy_edge_function` takes each file by its path under `supabase/functions/`: the entry point as `<name>/index.ts` and shared code as `_shared/<file>.ts`, so the relative imports work unchanged.
+- The Admin API's password update ends every session of that user. That is wanted for a reset, but not when users change their own password, so `change-password` calls Auth's user endpoint with the caller's token (`docs/DB.md` section 9).
+- Edge Function code is outside `pnpm typecheck` and `pnpm lint`. Type errors surface only when a function runs.
+
 ### 6.3 First administrator
 
-`pnpm tsx scripts/create-first-admin.ts` reads the project URL, secret key, email, and temporary password from the local environment, then follows `docs/DB.md` section 9. The script stays in the repository, because A-18 also uses it to reset the administrator's password.
+`pnpm tsx --env-file=.env.local scripts/create-first-admin.ts` reads the project URL, secret key, email, and password from the root `.env.local`, then follows `docs/DB.md` section 9. The password is permanent, so the script sets `must_change_password = false` for this account only (PRD A-20). The script stays in the repository, because A-18 also uses it to reset the administrator's password.
 
 ## 7. Web app
 
 ### 7.1 Structure
 
 Route groups in `apps/web/src/app/` separate the roles: `(auth)`, `(admin)`, and `(manager)`. Route names inside them are decided per feature, from the prototypes (PRD section 12.3). Other code sits in `src/components/ui/` (shadcn/ui), `src/components/<feature>/`, and `src/lib/`, which holds `supabase/`, `auth.ts`, and the files from section 5.3.
+
+| Route | Group | Who | Since |
+| --- | --- | --- | --- |
+| `/login`, `/sign-out` | `(auth)` | Everyone | Task 001 |
+| `/change-password` | `(auth)` | Any web account with a temporary password. Every other page sends such an account here first. | Task 002 |
+| `/admin`, `/admin/companies/[id]`, `/admin/managers`, `/admin/activity` | `(admin)` | System administrator | Task 002 |
+| `/dashboard` | `(manager)` | Manager. Metric cards that open filtered orders, today's active orders, and New work order. | Task 006 (a placeholder since Task 002) |
+| `/team` | `(manager)` | Manager. Technician cards with search and filters. | Task 003 |
+| `/team/[id]` | `(manager)` | Manager. Technician profile, stats, recent orders, weekly charts, Assign work order, and account actions. A technician of another company, a deactivated one, or an unknown ID is a 404. | Task 004 |
+| `/team/[id]/orders` | `(manager)` | Manager. All orders of one technician with filters. | Task 004 |
+| `/orders` | `(manager)` | Manager. All company orders with status filters (including the Open and Active groups), a priority filter, search and a date range. A selected order opens in a details panel (beside the list from 1280 px, a sheet below), with edit and cancel. | Task 005 |
+| `/calendar` | `(manager)` | Manager. Technician timeline in Day, Week and Month views, with the unassigned orders panel and drag-and-drop scheduling. A selected order opens in the details panel in place of the unassigned panel. | Task 008 |
+
+Admin list filters live in the URL (`q`, `manager`, `status`, `company`, `action`, `page`), so they survive a reload. The same holds for the manager screens: `/team` uses `q`, `status`, `specialization` and `page`. `/team/[id]` uses `week` (the Monday as `YYYY-MM-DD`). `/team/[id]/orders` uses `q`, `status`, `priority`, `category`, `from`, `to` (appointment dates, `YYYY-MM-DD`) and `page`. `/orders` uses `q`, `status`, `priority`, `from`, `to`, `finished`, `page`, `order` (the ID of the order open in the details panel) and `edit` (`1` opens the Edit sheet of that order). `status` also takes the groups `open` and `active` (A-44), and `finished` is a finish day (`YYYY-MM-DD`). `/calendar` uses `view` (`day`, `week` or `month`), `date` (`YYYY-MM-DD`), `q`, `availability`, `specialization` and `order` (A-57).
 
 ### 7.2 Sessions and access
 
@@ -286,18 +311,42 @@ Server Components read through table selects and the read functions, and create 
 
 A Client Component in the manager layout subscribes to the private channel `company:{company_id}:orders`. On `order_changed`, and after a reconnect, it calls `router.refresh()`. The call is debounced by about one second, because one database function can send several events.
 
+Since task 008 this is `ManagerRealtime` in `components/manager/manager-realtime.tsx`, the web app's first subscription. It uses the browser client from `lib/supabase/client.ts` (`createBrowserClient`), which reads the session from the cookies that `proxy.ts` refreshes. Its background token refresh is off, so the proxy stays the one place that refreshes tokens in the background. It calls `supabase.realtime.setAuth()` before `subscribe` (section 15.2).
+
 The notification center gets its first list from the server, then adds each `notification_created` payload from `user:{user_id}:notifications` without a page reload (AC-16).
 
 ### 7.5 Manager calendar
 
-`react-big-calendar` with the date-fns localizer covers MGR-14 to MGR-16 and AC-13.
+A custom resource timeline covers MGR-3, MGR-14 to MGR-16 and AC-13 (A-57 to A-69). Calendar libraries lay technicians out as columns, and the prototype needs them as rows, so the timeline is built from CSS grid, `date-fns` and `@date-fns/tz`, with `@dnd-kit/core` for dragging. The components live in `src/components/manager/calendar/`, and the pure math in `src/lib/calendar.ts`.
 
-- **Views:** day, week, and month, with weeks starting on Monday. The drag-and-drop addon is not installed, and selecting empty slots is off.
-- **Entries:** one event per assigned technician on an order, colored by category through `eventPropGetter`, and one event per `technician_breaks` row at its actual time, with the Break colors. `onSelectEvent` opens the order, and a break with no linked order opens nothing.
-- **Technicians:** the `resources` prop gives each technician a column in the time-grid views, and month entries include the technician's name.
-- **Data:** the view and date live in the URL, so the server loads the visible range.
-- **Time zone:** the library uses the browser's zone, so each time is first converted to a `Date` whose local fields match `Europe/Ljubljana`.
-- **Styling:** the library's stylesheet is overridden with the tokens from `docs/Design.md`.
+- **Views:** Day, Week and Month, with technicians as rows and weeks starting on Monday. One scroll container holds the grid, with a sticky hour header and a sticky technician column.
+- **Day positions:** a block's left edge and width come from real instants against the start of the Ljubljana day, so the 23-hour and 25-hour days around a daylight saving change are drawn correctly. Overlapping blocks and breaks in one row get their own lanes (`layoutLanes`).
+- **Dragging:** a `DndContext` with the pointer and keyboard sensors. Unassigned cards, changeable blocks, and their right-edge resize handles are draggable. Day rows, Week day cells and the unassigned panel are drop targets. `pointerToSlot` snaps a Day drop to 15 minutes, and `weekDropStart` keeps the Ljubljana clock time on a Week drop.
+- **Writes:** every drop is confirmed in a popover, then the Server Action `scheduleOrder` in `app/(manager)/calendar/actions.ts` calls `schedule_work_order`, one atomic write for the slot and the technicians (`docs/DB.md` section 8.2). `useOptimistic` shows the change until the revalidated page arrives, and reverts it on an error.
+- **Entries:** `get_calendar_entries` gives one row per order and technician, and `technician_breaks` are read directly through RLS. A started block is filled from the technician's own start to their finish, or to now while they work, over a dashed outline of the planned slot (A-62).
+- **Free or busy:** the assign popover marks technicians with `overlaps` and `conflictsAt` from `lib/ai/schedule.ts` over the entries already loaded (A-49). The MGR-7 warning comes from the server through `checkScheduleConflicts`.
+- **Data:** the view, date, filters and open order live in the URL, so the server loads the visible range. Realtime (section 7.4) refreshes the page when an order changes.
+
+### 7.6 AI order drafting
+
+MGR-19 and A-47 to A-56 define the behavior. The Create work order sheet has a Describe with AI mode, and the Server Action `draftOrderWithAi` in `app/(manager)/orders/ai-actions.ts` builds a proposal. **It never writes.** The order is saved only by the existing `createWorkOrder`, when the manager clicks Create order.
+
+1. **Extract:** one `generateText` call with `Output.object` turns the description into nullable order fields.
+2. **Agent:** a second `generateText` call with read-only tools and `toolChoice: 'required'`. It stops at `submit_proposal`, a tool without `execute`, or after 6 steps.
+3. **Sanitize:** `sanitizeProposal` in `lib/ai/proposal.ts` checks the agent's answer in code. Unknown technicians are dropped. A contact number whose digits are not in the description is removed. Minutes snap to the duration choices. Conflicts, alternatives, and the suggested slot are recomputed from the same rows the tools read. When the description gives a time and nobody suitable is free then, the agent only names the suitable technicians: code picks the suggested slot, the free start nearest to the requested time, before or after it, on the requested day or the next working days (A-51).
+
+| Tool | Reads |
+| --- | --- |
+| `list_technicians` | Active technicians of the company with their specializations, from `profiles` |
+| `check_availability` | Free or busy per technician for a slot, the overlapping orders, and the minutes already booked that day |
+| `find_free_slots` | One free start per day in the next 5 working days, from `companies.working_days`, `work_start`, and `work_end`, or Monday to Friday 08:00 to 16:00. Without a time in the description, each is the day's earliest, earliest day first. With a time, the search starts on that day, each start is the one nearest to that time, and the nearest comes first. Each slot also lists the other technicians who are free then, so the agent can offer alternatives (A-55) |
+| `submit_proposal` | Nothing. Its input is the final proposal. |
+
+The tools read through the manager's Supabase client, so RLS applies, and no database function is needed. Busy time is one select of `order_technicians` joined to `work_orders` in `waiting`, `scheduled`, or `in_progress` (A-49). The overlap and slot math lives in `lib/ai/schedule.ts`.
+
+`lib/ai/` holds no `server-only` import, and it imports other `lib/` files by relative path, not `@/`. So `scripts/verify.ts` can call `draftWorkOrder` with a signed-in client, without the app's path alias. The model is `GEMINI_MODEL`, with `gemini-flash-latest` as the default. Calls use `maxRetries: 1`, a 45-second abort, and `thinkingLevel: 'low'`, because Gemini 3 thinks deeply by default and is too slow for a form. A 429 (free-tier limit) or 503 (Gemini's "high demand") becomes "AI is busy". A missing key becomes "AI drafting is not available". Both point the manager to manual entry.
+
+Each draft costs about 3 to 5 model requests: 1 to extract and 2 to 4 agent steps. The prompt asks for `list_technicians` and `check_availability` in the same step to save requests.
 
 ## 8. Mobile app
 
@@ -415,6 +464,7 @@ The team uses one hosted Supabase project for development and demos (T-8). Choos
 | EAS Free | 15 Android builds, queue waits that can pass 90 minutes | Use EAS for APKs, and build locally during development |
 | openrouteservice | See section 9 | Saved coordinates avoid repeat geocoding |
 | OpenFreeMap | No key and no SLA | The Google Maps button remains the fallback |
+| Gemini API Free | Per project and per model. Forum reports from December 2025 cite about 20 requests per day for Flash. Prompts may be used to improve Google's products. | A draft costs 3 to 5 requests, so only a few drafts fit in a day. Enter demo data only. Manual entry is the fallback (A-56). |
 
 Any move beyond a demo needs a paid Vercel plan and a new check of the openrouteservice terms.
 
@@ -425,7 +475,9 @@ Any move beyond a demo needs a paid Vercel plan and a new check of the openroute
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `apps/web/.env.local`, Vercel | No |
 | `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `apps/mobile/.env`, EAS | No |
 | `OPENROUTESERVICE_API_KEY` | Edge Function secret | Yes |
-| `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | Local shell only, for `scripts/` | Yes |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | `apps/web/.env.local`, Vercel. Never with a `NEXT_PUBLIC_` prefix. | Yes |
+| `GEMINI_MODEL` | `apps/web/.env.local`, Vercel. Optional, defaults to `gemini-flash-latest`. | No |
+| `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | Root `.env.local` only, for `scripts/` | Yes |
 | `project_url`, `secret_key` | Vault (`docs/DB.md` section 7.4) | Yes |
 | Firebase service account key | EAS credentials | Yes |
 
@@ -470,13 +522,14 @@ Release in this order, because both apps depend on the backend: apply migrations
 | T-2 | Shared code | No shared package. Each app keeps its own copies (section 5.3). |
 | T-3 | Web data | Server Components read, Server Actions write, and Broadcast triggers `router.refresh()`. |
 | T-4 | Mobile data | TanStack Query. |
-| T-5 | Web calendar | `react-big-calendar`. |
+| T-5 | Web calendar | A custom timeline from CSS grid, `date-fns` and `@date-fns/tz`, with `@dnd-kit/core` for drag and drop (section 7.5). Changed on 2026-11-27 from `react-big-calendar`, which shows technicians as columns and cannot produce the prototype's rows. |
 | T-6 | Mobile calendar and chart | A custom weekly view, and `react-native-gifted-charts`. |
 | T-7 | Photo source | Camera and gallery. The PRD did not settle this, so it is a new product decision to add to PRD section 13. |
 | T-8 | Environments | One hosted Supabase project. |
 | T-9 | Plans | Free plans: Supabase Free, Vercel Hobby, and EAS Free. |
 | T-10 | Backend ownership | Shared. The feature's builder writes the migration, and the other developer reviews it. |
 | T-11 | Vercel and the private repository | Default until the team decides otherwise: private repository, with the project on Esad's Vercel account (section 13.1). |
+| T-12 | AI drafting | Vercel AI SDK with Gemini, in a Server Action without streaming. The agent's tools only read, and a pure function checks its answer (section 7.6). |
 
 ### 15.2 Open checks
 
@@ -486,13 +539,12 @@ These need a real project or device.
 | --- | --- | --- |
 | NativeWind 4.2.7 and React Native Reusables work on Expo SDK 58. NativeWind's docs stop at SDK 57. | Mobile setup, with `npx expo-doctor` and a build | Start on SDK 57 |
 | TypeScript 6.0.3 passes in both scaffolds | Repository setup | Use the newest 6.0.x version that passes |
-| `admin.createUser` works with sign-ups disabled | First setup | Review the Auth settings |
+| `admin.createUser` works with sign-ups disabled. On 2026-11-08 `create-company` and `create-account` created users; that sign-ups are off in the dashboard was not checked. | First setup | Review the Auth settings |
 | `apply_migration` version matches the migration file name | First migration | Rename files to the recorded version |
 | The real project behaves like the verified SQL (`docs/DB.md` section 13) | First migration | Fix through a new migration |
 | Private Broadcast channels connect without `supabase.realtime.setAuth()` | First subscription | Call `setAuth()` before `subscribe` |
 | `verify_jwt = false` applies to `send-push` when deployed through the MCP, and the Vault key is the one named `default` | First push | Correct the function setting or the Vault secret |
 | Vercel blocks Amil's commits as expected, and accepts pnpm 12 | First deployment | Update section 13.1 |
-| `react-big-calendar` works with date-fns 4, and `resources` works in day and week views. Its README documents date-fns 2. | Before the calendar | Use its Day.js localizer, or one calendar per technician |
 | `@date-fns/tz` 1.5 still needs these polyfills on the current Hermes. The list comes from the 1.3.1 README. | First mobile date screen | Adjust the import list |
 | Inter displays č, ć, š, ž, and đ on Android | First mobile screen | Load a font file that includes Latin Extended |
 | MapLibre 11 with OpenFreeMap on Android | Before the map feature | Replace the tile source, or use an earlier MapLibre version |
@@ -500,6 +552,8 @@ These need a real project or device.
 | openrouteservice commercial terms. The plans page does not show which plan "Commercial use not allowed" covers. | Before any commercial use | Choose another provider or plan |
 | Accuracy for real local addresses (PRD section 14) | Before the map feature | Refine the geocoding request |
 | The period of the 15 EAS Android builds. The pricing page does not state it. | First EAS build | Build less often |
+| Which Flash model the free tier offers, and its current daily limit. The default `gemini-flash-latest` is an alias. Results on 2026-11-27 with a new free key: `gemini-2.5-flash` is closed to new users. Every Flash model (`gemini-flash-latest`, 3.5 to 3.8) returned 503 "high demand", even for a one-word prompt. `gemini-flash-lite-latest` answered in under a second, and drafted correctly in 3 to 7 s. | Before a demo, in AI Studio | Set `GEMINI_MODEL=gemini-flash-lite-latest` while Flash is overloaded |
+| A draft finishes within the Vercel Hobby function time limit | First deployment with AI drafting | Set `maxDuration` on the manager route segment |
 
 ### 15.3 Sources
 
@@ -510,4 +564,5 @@ Checked on 2026-11-07, along with current package data from the npm registry.
 - **Supabase:** [Next.js server-side Auth](https://supabase.com/docs/guides/auth/server-side/nextjs), [Expo tutorial](https://supabase.com/docs/guides/getting-started/tutorials/with-expo-react-native.md), [Edge Function Auth](https://supabase.com/docs/guides/functions/auth), [MCP](https://supabase.com/docs/guides/getting-started/mcp), [Realtime authorization](https://supabase.com/docs/guides/realtime/authorization), [backups](https://supabase.com/docs/guides/platform/backups), [pricing](https://supabase.com/pricing)
 - **Vercel:** [Hobby plan](https://vercel.com/docs/plans/hobby), [commits not triggering deployments](https://vercel.com/kb/guide/commits-not-triggering-deployments)
 - **Maps:** [openrouteservice host deprecation](https://ask.openrouteservice.org/t/deprecating-api-openrouteservice-org-in-favour-of-api-heigit-org/7912), [old host shutdown notice](https://ask.openrouteservice.org/t/new-web-client-shutting-down-old-clients/8072), [openrouteservice plans](https://openrouteservice.org/plans/), [MapLibre React Native with Expo](https://maplibre.org/maplibre-react-native/docs/setup/expo), [OpenFreeMap quick start](https://openfreemap.org/quick_start/)
-- **Libraries:** [NativeWind installation](https://www.nativewind.dev/docs/getting-started/installation), [React Native Reusables](https://github.com/founded-labs/react-native-reusables), [`react-big-calendar`](https://github.com/jquense/react-big-calendar), [`@date-fns/tz` README](https://app.unpkg.com/@date-fns/tz@1.3.1/files/README.md)
+- **AI:** the AI SDK docs shipped in `node_modules/ai/docs` (version 7.0.183, checked 2026-11-27), [Gemini API rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)
+- **Libraries:** [NativeWind installation](https://www.nativewind.dev/docs/getting-started/installation), [React Native Reusables](https://github.com/founded-labs/react-native-reusables), [`@dnd-kit/core`](https://docs.dndkit.com/), [`@date-fns/tz` README](https://app.unpkg.com/@date-fns/tz@1.3.1/files/README.md)

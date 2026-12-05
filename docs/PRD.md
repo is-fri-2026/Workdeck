@@ -45,6 +45,7 @@ The brief is the source of truth. Anything not in the brief or in the decisions 
 | Online-only mobile use | Offline mode and sync |
 | Manual data entry from an empty system | Seed or sample data |
 | Derived technician availability | Absence and leave management, planned for a later version |
+| AI drafting of a work order from a manager's description, saved only after the manager confirms it | AI that writes data on its own, chat assistants, and AI for technicians |
 
 ## 4. Users and access
 
@@ -68,7 +69,7 @@ There is no email provider, so no flow may depend on sending email.
 
 | Event | Behavior |
 | --- | --- |
-| **Creating an account** | The creator enters an email address and a temporary password. The user must change the password at first login. |
+| **Creating an account** | The creator enters the person's name and email address. For a manager, Workdeck generates the temporary password and shows it once to the administrator, who hands it over outside Workdeck (A-27). The user must change the password at first login. |
 | **First administrator** | Created once with a setup script, because the system starts empty. |
 | **Forgotten password** | A manager sets a new temporary password for a technician. The administrator does the same for a manager. |
 | **Changing email** | Any user can do this in profile settings. It takes effect immediately after they enter their current password. There is no verification email. |
@@ -157,6 +158,11 @@ Orders cannot be deleted, and an `In progress` order cannot be cancelled.
 | ADM-4 | Reset a manager's password and deactivate a manager. |
 | ADM-5 | Permanently delete a company after typing its name. |
 | ADM-6 | Change their own password and email in profile settings. |
+| ADM-7 | See the number of companies, and the number of users with active managers and technicians counted separately. |
+| ADM-8 | Search companies by name or code, and filter them by whether they have an active manager. |
+| ADM-9 | Open a company to see and edit its details, and to see its managers and recent activity. |
+| ADM-10 | See every manager of every company in one list. |
+| ADM-11 | See an activity log of who did what, when, and in which company. |
 
 ### 7.2 Manager (web)
 
@@ -164,7 +170,7 @@ Orders cannot be deleted, and an `In progress` order cannot be cancelled.
 | --- | --- | --- |
 | MGR-1 | Dashboard | See the number of urgent, active, and completed orders, and the average completion time. |
 | MGR-2 | Dashboard | See the list of active orders. |
-| MGR-3 | Workload | See scheduled hours and number of orders for each technician. There is no percentage score. |
+| MGR-3 | Workload | See scheduled hours and number of orders for each technician. There is no percentage score. Delivered in the calendar's technician column for the visible range (A-65). |
 | MGR-4 | Orders | Create an order with the fields in section 6.1. |
 | MGR-5 | Orders | View a list of all orders with their status and priority. |
 | MGR-6 | Orders | Open an order to see each technician's confirmation and time, the checklist, photos, comments, and the signature or no-signature reason. |
@@ -175,11 +181,12 @@ Orders cannot be deleted, and an `In progress` order cannot be cancelled.
 | MGR-11 | Orders | Finish work on a technician's behalf once the appointment start has passed, entering the work times. |
 | MGR-12 | Technicians | Add technicians and view the current ones. |
 | MGR-13 | Technicians | Reset a technician's password and deactivate a technician. |
-| MGR-14 | Calendar | See all technicians' schedules by day, week, and month, colored by category. |
-| MGR-15 | Calendar | See when a technician is on a break, shown with the Break category at its actual time. |
-| MGR-16 | Calendar | Click an entry to open its order. The calendar has no dragging and no creation; changes are made on the order. |
+| MGR-14 | Calendar | See all technicians' schedules on a timeline with one row per technician, by day, week, and month, colored by category. Started work shows its actual time against the planned slot (A-57, A-62, A-67). |
+| MGR-15 | Calendar | See when a technician is on a break, shown as a Break block at its actual time. |
+| MGR-16 | Calendar | Schedule by dragging: drop an unassigned order on a technician to set the technician and the slot, and move, reassign, resize, or unassign orders that have not started. Every change is confirmed first and follows section 6.4. Click an entry to open its order. Orders are still created in the order form (A-58 to A-61, A-68). Amended on 2026-11-27. |
 | MGR-17 | Notifications | Receive live updates in a notification center. |
 | MGR-18 | Profile | Change their own password and email in profile settings. |
+| MGR-19 | Orders | Describe a job in English and get an AI proposal for the order: the fields, the technicians with a reason, and the appointment. Nothing is saved until the manager creates the order from the proposal, edits it first, or discards it (A-47 to A-56). |
 
 ### 7.3 Technician (Android)
 
@@ -275,6 +282,7 @@ Implementation rules:
 | Mobile delivery | Android APK built with EAS and installed through a link |
 | Push | Expo Push with Firebase Cloud Messaging on Android |
 | Design | Tokens and rules from `docs/design.md`, using the shared component libraries |
+| AI drafting | Google Gemini through the Vercel AI SDK, called from the web server only (A-48, A-56) |
 
 `docs/Tech.md` and `docs/db.md` will hold the detailed technical design and data model.
 
@@ -299,7 +307,7 @@ Ownership of the shared backend is not yet assigned (see section 15).
 ### 12.3 Dependencies
 
 - **Layout prototypes:** an approximate prototype for each feature, supplied by the team before that feature's screens are built.
-- **Service accounts:** Supabase, Vercel, Expo/EAS, Firebase (for Android push), and openrouteservice.
+- **Service accounts:** Supabase, Vercel, Expo/EAS, Firebase (for Android push), openrouteservice, and Google AI Studio (a Gemini API key).
 
 ### 12.4 Proposed build order
 
@@ -331,7 +339,7 @@ Each step with screens starts when its prototypes are available.
 | AC-10 | An order cannot be cancelled once `In progress`. `Cancelled` orders stay in the list and are excluded from averages. |
 | AC-11 | A fourth photo on an order is rejected, even when different technicians add them. |
 | AC-12 | Assigning a technician to an overlapping appointment shows a warning, and the manager can continue. |
-| AC-13 | The manager calendar shows day, week, and month views and shows breaks. Clicking an entry opens its order. |
+| AC-13 | The manager calendar shows technicians as rows in day, week, and month views, with breaks and the actual time of started work. Dropping an unassigned order on a technician assigns it after a confirmation, and only orders that have not started can be moved, resized, or unassigned. Clicking an entry opens its order. Amended on 2026-11-27. |
 | AC-14 | After accepting, the technician sees the map with a route and can open the route in Google Maps. With an unknown address, the Google Maps button still works. |
 | AC-15 | Without internet, the mobile app shows a message that a connection is required. |
 | AC-16 | Push notifications arrive on the installed APK, and the web notification center updates without a page reload. |
@@ -349,7 +357,7 @@ These points were not settled in the interview. The team reviewed them on 2026-1
 | --- | --- | --- |
 | A-1 | Manager average | Uses order duration: a whole order runs from the first Start until everyone has finished. |
 | A-2 | Breaks in order duration | Breaks do not reduce order duration, only the personal time of the technician on break. |
-| A-3 | Dashboard numbers | Urgent counts open orders with Urgent priority. Active counts `Waiting`, `Scheduled`, and `In progress`. Completed and average follow a Today/Week/Month selector. |
+| A-3 | Dashboard numbers | Urgent counts open orders (`New`, `Waiting`, `Scheduled`, and `In progress`) with Urgent priority. Active counts `Waiting`, `Scheduled`, and `In progress`. Completed and average cover today, compared with the same time yesterday (A-42). Amended on 2026-11-12: the earlier Today/Week/Month selector was dropped. |
 | A-4 | When work can start | The first Start is available only in `Scheduled`, once everyone has accepted. |
 | A-5 | One clock | A technician can run one clock at a time. |
 | A-6 | Declining after accepting | Allowed until the order is `In progress`. The order returns to `Waiting` until the manager decides. |
@@ -366,6 +374,74 @@ These points were not settled in the interview. The team reviewed them on 2026-1
 | A-17 | Time | One time zone for the whole system: Central European Time for Ljubljana, Slovenia (`Europe/Ljubljana`), including daylight saving time. Weeks start on Monday. Statistics count work on the date it finished. |
 | A-18 | Administrator password | Reset through the setup script or Supabase directly. |
 | A-19 | Demo access | The team shares login details directly. There are no public demo accounts. |
+| A-20 | First administrator password | The first administrator's password, set by the setup script, is permanent (`must_change_password = false`). Every other account gets a temporary password. Confirmed on 2026-11-08. |
+
+The decisions below come from the scoping of the administrator dashboard (`apps/web/tasks/002-ADMIN-DASHBOARD`), confirmed on 2026-11-08.
+
+| ID | Topic | Decision |
+| --- | --- | --- |
+| A-21 | Managers per company | A manager belongs to exactly one company. A company can have at most 3 active managers, enforced by the database. Deactivated managers do not count. |
+| A-22 | Changing a manager | The administrator adds the new manager and deactivates the old one. Managers never move between companies, are never reactivated or hard deleted, and their details are view only. |
+| A-23 | Company status | Companies have no status. Activation and deactivation of companies are not in this version. |
+| A-24 | Company data | Required: a generated code such as `CMP-00001`, name, industry, country, city, address, phone, and email. Optional: working days (Monday to Sunday) and one start and end time for all of them, for information only. A company can exist without a manager. Names can repeat, and the code tells companies apart. |
+| A-25 | Country and free text | Country is chosen from the ISO 3166-1 list. Industry, city, and address are free text. |
+| A-26 | Phone format | Company and manager phones use the international format: `+`, the country code, then digits. Spaces and dashes are removed before saving. |
+| A-27 | Generated passwords | New managers and password resets get a generated 12-character password without look-alike characters, with a lowercase letter, an uppercase letter, and a digit. It is shown once and never stored or logged. |
+| A-28 | Activity log | Only the system administrator reads it. It records company created and updated, account created and deactivated, password reset, and each manager's sign-ins and password changes. Entries keep the names of the people and company, so they stay readable after a deletion. |
+| A-29 | First sign-in | A temporary password leads to a screen with only a new password and its confirmation, at least 8 characters. Auth refuses the temporary password itself. The session continues to the account's home. |
+| A-30 | Lists | Newest first. Companies and managers have no pagination at demo scale. The activity log shows 50 entries per page. |
+| A-33 | Technician statistics | The technician profile shows four values: orders today (appointment today in Ljubljana, not `cancelled`, with how many are in progress), completed orders this month, work hours this month, and the average time per order. Completed and work hours use the technician's own `finished_at` in the calendar month (A-17). The average is the mean `work_seconds` over `completed` orders only, and is empty without any. There is no success rate or other percentage score (Design.md 5.5). |
+| A-34 | Technician charts | The profile has two bar charts for one Monday-to-Sunday week: work hours per day and completed orders per day, grouped by the technician's `finished_at` day (A-17). The current week is the default, with Previous, Next and This week controls. Future weeks are not offered. |
+| A-35 | Technician password | A manager can always give a technician a new temporary password. The button reads "Generate new password" while the technician has not signed in yet, and "Reset password" afterwards. |
+| A-36 | Technician orders | The profile lists the 5 most recently assigned orders. The full list is sorted by appointment, newest first, with 20 per page. |
+| A-37 | Contact number | The contact number of a work order is free text made of digits, spaces and `+ - / ( )`, with 6 to 15 digits. It does not follow the international format of A-26, which covers company and manager phones only. |
+| A-38 | Work orders list | `/orders` lists the company's orders, newest appointment first, 10 per page, with no sorting or per-page choice. Status filters show a count each, following the current search and date range. Search matches the order ID, job title, client name and client address. The date filter is a range of appointment days in Ljubljana time. |
+| A-39 | Order details panel | An order opens in a details panel selected through the URL, so a reload or Back keeps it open. It is read only: details, technicians with their own times, checklist, the order clock, photos, comments and the signature or its reason. A manager edit of start or finish times shows as "Entered by manager". |
+| A-40 | Editing an order | Edit order changes the details, the technicians and the checklist. Technicians are locked once the order is `In progress` (A-7). Only the parts that changed are saved, and technicians get one "Work order updated" notification per saved part. Checklist items that stay keep their ticks. `Completed` and `Cancelled` orders cannot be edited. |
+| A-41 | Cancelling an order | Cancel order is offered only for `New`, `Waiting` and `Scheduled` orders, after a confirmation. The order stays in the list as `Cancelled`, and its technicians get a "Work order cancelled" notification. Orders are never deleted (6.4). |
+
+The decisions below come from the scoping of the manager dashboard (`apps/web/tasks/006-MANAGER-DASHBOARD`), confirmed on 2026-11-12.
+
+| ID | Topic | Decision |
+| --- | --- | --- |
+| A-42 | Dashboard comparison | Completed and average cover today in Ljubljana, from midnight until now. Each is compared with yesterday from midnight until the same clock time, as a percentage change with an arrow. More completed orders and a lower average read as good, the opposite as bad. The comparison is hidden when yesterday has no completed orders in that window, or when today has no average. Urgent and active have no comparison, because past states are not stored. |
+| A-43 | Dashboard mini charts | The completed and average cards show a small bar chart of the last 7 days, today included and highlighted, grouped by the `finished_at` day (A-17). Urgent and active have no 7-day chart, because past states are not stored (A-42). Instead they split the orders they count right now by status, one row per status with a bar for its share and the count: urgent shows `New`, `Waiting`, `Scheduled`, and `In progress`, and active shows `Waiting`, `Scheduled`, and `In progress`. Amended on 2026-11-12. |
+| A-44 | Dashboard links | Each card opens `/orders` filtered to the orders it counts: urgent opens the open urgent orders, active opens the active orders, and completed and average open the orders completed today. `/orders` gains a priority filter, a filter by finish day, and two extra status tabs: Open (`New`, `Waiting`, `Scheduled`, `In progress`) and Active (`Waiting`, `Scheduled`, `In progress`). |
+| A-45 | Active orders on the dashboard | The dashboard lists up to 5 active orders with an appointment today, earliest first, with the order ID, client and address, technicians, job title and category, priority and status. A row opens the order on `/orders`. Its menu offers View, Edit (on `/orders`), and Cancel for orders that have not started (A-41). View all opens the same filter on `/orders`. |
+| A-46 | Dashboard header and workload | The header greets the manager by first name for the time of day in Ljubljana and shows today's date. New work order opens the same form as on `/orders`. The workload section (MGR-3) is left for a later task and never shows a percentage score. |
+
+The decisions below come from the scoping of AI order drafting (`apps/web/tasks/007-AI-INTEGRATION`), confirmed on 2026-11-27.
+
+| ID | Topic | Decision |
+| --- | --- | --- |
+| A-47 | Where AI drafting is offered | Wherever the Create work order form opens: the dashboard, `/orders`, and the technician profile. The form opens on manual entry, and a Describe with AI icon in its header switches to AI mode. Back returns to manual entry. |
+| A-48 | Read-only agent | The AI only reads the company's data. Nothing is saved until the manager clicks Create order, which uses the same action as manual entry. Discarding the proposal leaves no trace. |
+| A-49 | Free technician | A technician is free for a slot when it overlaps none of their open orders (`Waiting`, `Scheduled`, `In progress`), whatever their confirmation. This is stricter than the MGR-7 warning, which counts accepted orders only. |
+| A-50 | Choosing technicians | The AI picks by matching specialization first, then free in the slot, then the fewest scheduled minutes that day. It proposes one technician unless the description asks for more. On the technician profile it keeps that technician and proposes no others. |
+| A-51 | Appointment | Without a time in the description, the AI proposes the earliest slot in the next 5 working days when a suitable technician is free, within the company's working days and hours, or Monday to Friday 08:00 to 16:00 when they are not set. A time in the description is kept. If nobody suitable is free then, the technicians stay empty and the nearest free slot is offered with one click. |
+| A-52 | Missing details | The AI never invents a client name, address, or contact number. A detail missing from the description stays empty and is marked, and Create order is available only once every required field (A-16) is filled. |
+| A-53 | Language | Descriptions are written in English, and the AI writes the order in English. |
+| A-54 | Proposal | A read-only summary with Try again, Edit, and Create order. Edit opens the manual form filled with the proposal, including the MGR-7 warning. |
+| A-55 | Explanation | Each proposed technician has a short reason. Up to 2 free alternatives can be swapped in with one click. A collapsible list shows what the AI checked, step by step. |
+| A-56 | AI provider | Google Gemini on the free tier, for the demo. When its limit is reached, the form says so and manual entry still works. Descriptions are sent to Google, so only demo data is entered. |
+
+The decisions below come from the scoping of the manager calendar (`apps/web/tasks/008-MANAGER-CALENDAR`), confirmed on 2026-11-27. They replace the earlier rule that the calendar has no dragging (MGR-16 and AC-13 are amended), and the calendar delivers MGR-3.
+
+| ID | Topic | Decision |
+| --- | --- | --- |
+| A-57 | Layout | The calendar is a resource timeline with technicians as rows and three views: Day, Week and Month. Navigation is Previous, Next and Today with a date label. View, date, filters and the open order live in the URL (`view`, `date`, `q`, `availability`, `specialization`, `order`). The calendar has a fixed height and scrolls inside itself on both axes, with a sticky hour header and a sticky technician column. The interface is in English (AC-19) and uses the `docs/Design.md` tokens, so breaks use the amber Break colors. |
+| A-58 | Drag and drop scope | **Day:** a drop sets the technician and the start time, snapped to 15 minutes, and the duration comes from the order. **Week:** a drop on a day cell sets the technician and the date, and the order keeps its clock time in Ljubljana. **Month:** read only. Clicking a cell opens that day in Day view. |
+| A-59 | Drop confirmation and several technicians | A drop opens a popover with the order summary and the new slot, the dropped technician already ticked, Add technicians (the other technicians, each marked free or busy for that slot as defined in A-49), the MGR-7 overlap warning, and Cancel and Assign. An order with several technicians shows one block in each technician's row, and they all share one appointment. The order leaves the unassigned list once it has at least one technician. |
+| A-60 | Changing existing blocks | Only `new`, `waiting` and `scheduled` blocks can be changed (A-7). The manager can move a block in time; move it to another row, which replaces that technician, so the order returns to `waiting`; resize it by its right edge, 15 to 480 minutes in 15-minute steps; or drag it back to the unassigned panel, which removes that technician, and the order returns to `new` when nobody is left. Every change is confirmed in a small popover that names who will be notified. Moving the time of an order with several technicians moves all of its blocks. `in_progress`, `completed` and `cancelled` blocks cannot be dragged or resized. |
+| A-61 | Past slots | Orders can be dropped or moved into a slot that has already started. |
+| A-62 | Planned against actual | Once a technician starts, their block is filled from their own `started_at` to their `finished_at`. Until they finish, it runs to now and grows live. The planned slot stays behind it as a dashed outline. Breaks (MGR-15) appear as Break blocks at their actual times. |
+| A-63 | Confirmation state on a block | Each state looks different, and a tooltip names it. Pending: faded, with a dashed border and a clock icon. Accepted: normal. Decline requested: red border and an alert icon. |
+| A-64 | Unassigned panel | The panel lists every `new` order, whatever the visible range, sorted by priority, then by appointment. Each card shows the category icon, job title, client and address, duration, a priority badge, an Overdue tag when the appointment has passed, and a drag handle. Search filters on the client side. With no orders, the panel shows an empty state, and a dashed drop zone receives blocks dragged back. |
+| A-65 | Technician column | Each row shows the initials avatar, name, specializations and availability (A-11). For the visible range it also shows scheduled hours and the order count, such as `5 h 30 min · 3 orders` (MGR-3, no percentage). The column has a search box, an availability filter and a specialization filter. |
+| A-66 | Day hours | Day view opens on the company's working hours (`work_start` to `work_end`, or 08:00 to 16:00 when they are not set). The rest of the day, 00:00 to 24:00, is reachable by horizontal scrolling. On today, a red now line with a time badge appears, and the view scrolls to it. |
+| A-67 | Week and Month views | **Week:** technician rows by Monday-to-Sunday columns, with compact blocks (icon, title, time) inside each day cell. **Month:** technician rows by the days of the month. Each cell shows the order count and scheduled hours, shaded by load, and links to Day view. |
+| A-68 | Opening an order | Clicking a block opens the existing order details panel on the calendar page (`?order=<id>`). The panel takes the place of the unassigned panel while it is open. Edit works as on `/orders`. |
+| A-69 | Hidden orders | `cancelled` orders do not appear on the calendar. `completed` orders appear with their actual times. *(Assumption, to be confirmed or corrected.)* |
 
 The decisions below come from the review of the technician app (`apps/mobile/tasks/008-FIXES`), confirmed on 2026-12-04.
 
@@ -390,5 +466,6 @@ The decisions below come from the review of the technician app (`apps/mobile/tas
 | A wrong address reaches the technician | Wasted trip | Technician reviews the route in Google Maps before driving |
 | The system starts empty | Charts and calendars look empty in a demo | Enter data by hand before any presentation |
 | A free hosting plan may pause inactive projects | The demo may be unavailable when needed | Check current plan terms and open the app before presenting |
+| The Gemini free tier has low limits and may use prompts to improve Google's products | AI drafting may be refused during a demo, and descriptions leave Workdeck | Manual entry always works (A-56); enter demo data only |
 
 

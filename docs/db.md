@@ -12,7 +12,7 @@ This document defines the Workdeck data model. Sections 3 to 7 hold the SQL for 
 
 ## 1. Design rules
 
-1. **Every company row carries `company_id`.** Composite foreign keys make it impossible to link rows from two companies, even with a bug in a function.
+1. **Every company row carries `company_id`.** Composite foreign keys make it impossible to link rows from two companies, even with a bug in a function. The one exception is the platform table `activity_logs` (section 3.11), which records events across companies for the system administrator and keeps name snapshots instead.
 2. **Clients read through RLS and never write to tables.** The `authenticated` role has `SELECT` only. All writes go through database functions or Edge Functions, so the rules in PRD section 6.4 live in one place.
 3. **Permissions come from `profiles`, not from JWT claims.** A deactivated user or a user with a temporary password loses data access on their next request, not when their token expires.
 4. **`work_orders.status` is stored, and only `private.refresh_order_status` changes it,** apart from cancellation.
@@ -130,6 +130,67 @@ create table public.profiles (
   constraint profiles_company_matches_role
     check ((role = 'system_admin') = (company_id is null))
 );
+```
+
+The administrator dashboard (migration `20261108191643_admin_companies_and_activity`) adds the company details from A-24 to A-26 and a manager phone. `company_code` follows the `order_code` pattern. Working days are ISO weekdays, 1 = Monday, for information only. Only the administrator's edits move `updated_at`, not the order counter. Company names can repeat.
+
+```sql
+alter table public.companies
+  add column company_number integer generated always as identity;
+
+alter table public.companies
+  add column company_code text generated always as (
+    'CMP-' || lpad(company_number::text, greatest(5, length(company_number::text)), '0')
+  ) stored;
+
+alter table public.companies
+  add column industry text not null,
+  add column country_code text not null,
+  add column city text not null,
+  add column address text not null,
+  add column phone text not null,
+  add column email text not null,
+  add column working_days smallint[],
+  add column work_start time,
+  add column work_end time,
+  add column updated_at timestamptz not null default now();
+
+alter table public.companies
+  add constraint companies_company_number_key unique (company_number),
+  add constraint companies_name_length check (length(name) <= 200),
+  add constraint companies_industry_length check (length(btrim(industry)) between 1 and 100),
+  add constraint companies_country_code_format check (country_code ~ '^[A-Z]{2}$'),
+  add constraint companies_city_length check (length(btrim(city)) between 1 and 100),
+  add constraint companies_address_length check (length(btrim(address)) between 1 and 200),
+  add constraint companies_phone_format check (phone ~ '^\+[1-9][0-9]{6,14}$'),
+  add constraint companies_email_format check (
+    length(email) <= 254 and email ~ '^[^@[:space:]]+@[^@[:space:]]+$'
+  ),
+  add constraint companies_working_days_valid check (
+    working_days is null
+    or (
+      array_ndims(working_days) = 1
+      and cardinality(working_days) between 1 and 7
+      and working_days <@ '{1,2,3,4,5,6,7}'::smallint[]
+      and array_position(working_days, null) is null
+    )
+  ),
+  add constraint companies_work_hours_valid check (
+    (work_start is null) = (work_end is null)
+    and (work_end is null or work_end > work_start)
+  );
+
+create trigger companies_set_updated_at
+before update of name, industry, country_code, city, address, phone, email,
+  working_days, work_start, work_end
+on public.companies
+for each row execute function private.set_updated_at();
+
+alter table public.profiles
+  add column phone text,
+  add constraint profiles_phone_format check (
+    phone is null or phone ~ '^\+[1-9][0-9]{6,14}$'
+  );
 ```
 
 ### 3.4 Work orders
@@ -491,6 +552,57 @@ from public.profiles p
 where p.role = 'technician' and p.deactivated_at is null;
 ```
 
+### 3.11 Activity log
+
+A platform table, read only by the system administrator (A-28). Entries are written by the database functions in the same transaction as the change, through `private.log_activity`, which fills in the name snapshots. A failed action therefore writes no entry, and apps never write one. Foreign keys use `on delete set null`, so entries stay readable after a company or person is deleted. `clock_timestamp()` keeps entries from one transaction in order. The actions are role-neutral, so the manager task logs technician events without changing the type.
+
+```sql
+create type public.activity_action as enum (
+  'company_created', 'company_updated', 'user_created', 'user_deactivated',
+  'password_reset', 'password_changed', 'signed_in'
+);
+
+create table public.activity_logs (
+  id uuid primary key default gen_random_uuid(),
+  action public.activity_action not null,
+  actor_id uuid references public.profiles (id) on delete set null,
+  actor_name text not null,
+  actor_role public.app_role not null,
+  company_id uuid references public.companies (id) on delete set null,
+  company_name text,
+  company_code text,
+  target_user_id uuid references public.profiles (id) on delete set null,
+  target_name text,
+  target_role public.app_role,
+  details jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default clock_timestamp(),
+  constraint activity_logs_company_snapshot check (
+    company_id is null or (company_name is not null and company_code is not null)
+  ),
+  constraint activity_logs_target_snapshot check (
+    target_user_id is null or (target_name is not null and target_role is not null)
+  ),
+  constraint activity_logs_details_object check (jsonb_typeof(details) = 'object')
+);
+
+create index activity_logs_created_idx on public.activity_logs (created_at desc);
+create index activity_logs_company_created_idx on public.activity_logs (company_id, created_at desc);
+create index activity_logs_actor_idx on public.activity_logs (actor_id);
+create index activity_logs_target_user_idx on public.activity_logs (target_user_id);
+
+revoke all on table public.activity_logs from anon, authenticated, service_role;
+grant select on table public.activity_logs to authenticated;
+grant select, insert on table public.activity_logs to service_role;
+
+alter table public.activity_logs enable row level security;
+
+create policy activity_logs_select on public.activity_logs
+for select to authenticated
+using ((select private.is_system_admin()));
+```
+
+`service_role` has no `delete` on this table, so the log is append-only for the Edge Functions too.
+
 ## 4. Access control
 
 ### 4.1 Who can read what
@@ -504,6 +616,7 @@ where p.role = 'technician' and p.deactivated_at is null;
 | Colleague names | None | Through `profiles` | `get_order_team` |
 | Decline requests, breaks | None | Own company | Own rows |
 | Notifications, push tokens | Own rows | Own rows | Own rows |
+| `activity_logs` | All | None | None |
 
 A technician cannot read a colleague's comment or work time, because RLS only returns their own `order_technicians` row. `get_order_team` returns names only (TEC-18).
 
@@ -649,6 +762,8 @@ grant select on table public.technician_availability to service_role;
 ### 4.4 Row Level Security
 
 Each table has one `SELECT` policy, because several permissive policies for the same action trigger an advisor warning. There are no write policies, because clients have no write grants.
+
+`activity_logs` gets its RLS, grants, and policy in its own section (3.11): `select` for `authenticated`, `select` and `insert` for `service_role`, and one policy, `activity_logs_select`, that allows `(select private.is_system_admin())`.
 
 `order_technicians` policies never read `work_orders`, which avoids recursive policies. A policy that reads `order_technicians` sees only the caller's own row, and that is the row it is looking for.
 
@@ -998,6 +1113,43 @@ when (
 execute function private.sync_profile_from_auth();
 ```
 
+The next trigger logs manager sign-ins (A-28). Auth writes `last_sign_in_at` on sign-in and not on a token refresh (checked on 2026-11-08), so no client can fake or skip the entry. A logging failure only raises a warning, so it never blocks a sign-in.
+
+```sql
+create function private.log_sign_in()
+returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  v_company_id uuid;
+begin
+  select p.company_id into v_company_id
+  from public.profiles p
+  where p.id = new.id
+    and p.role = 'manager';
+
+  if found then
+    perform private.log_activity('signed_in', new.id, v_company_id);
+  end if;
+
+  return null;
+exception
+  when others then
+    raise warning 'log_sign_in failed for %: %', new.id, sqlerrm;
+    return null;
+end;
+$$;
+
+revoke all on function private.log_sign_in() from public;
+
+create trigger on_auth_user_signed_in
+after update of last_sign_in_at on auth.users
+for each row
+when (old.last_sign_in_at is distinct from new.last_sign_in_at)
+execute function private.log_sign_in();
+```
+
 ## 6. Storage
 
 ### 6.1 Buckets and paths
@@ -1344,7 +1496,9 @@ revoke all on function public.get_order_team(uuid) from public, anon, service_ro
 grant execute on function public.get_order_team(uuid) to authenticated;
 ```
 
-Error codes are raised as `raise exception '<code>'`, and clients read them from `error.message`: `not_authorized`, `order_not_found`, `invalid_order_state`, `invalid_technician`, `invalid_time`, `appointment_not_started`, `clock_already_running`, `break_already_open`, `photo_limit_reached`, `correction_window_closed`, `no_signature_reason_required`, `open_orders_exist`, `name_mismatch`.
+Error codes are raised as `raise exception '<code>'`, and clients read them from `error.message`: `not_authorized`, `order_not_found`, `invalid_order_state`, `invalid_technician`, `invalid_time`, `appointment_not_started`, `clock_already_running`, `break_already_open`, `photo_limit_reached`, `correction_window_closed`, `no_signature_reason_required`, `open_orders_exist`, `name_mismatch`, `company_not_found`, `manager_limit_reached`, `invalid_input`.
+
+`invalid_input` covers values that fail a table constraint, such as a phone that is not in the international format (A-26). The Edge Functions add the Supabase Auth codes `email_exists`, `weak_password`, and `same_password`, plus `ban_failed` when deactivation succeeded but the ban did not.
 
 ### 8.2 Manager writes
 
@@ -1352,11 +1506,12 @@ All types in the signatures below are in `public`. Status values use the enum na
 
 | Function | Allowed when | Effect |
 | --- | --- | --- |
-| `create_work_order(p_job_title text, p_client_name text, p_client_address text, p_contact_number text, p_description text, p_priority order_priority, p_category order_category, p_scheduled_start timestamptz, p_estimated_minutes integer, p_technician_ids uuid[] default '{}', p_checklist text[] default '{}') returns uuid` | Always | Takes the next order number from `companies`, adds the technicians as `pending` and the checklist, refreshes the status, and sends `order_assigned`. |
-| `update_work_order(p_order_id uuid, p_job_title text, p_client_name text, p_client_address text, p_contact_number text, p_description text, p_priority order_priority, p_category order_category, p_scheduled_start timestamptz, p_estimated_minutes integer) returns void` | Not `completed` or `cancelled` (A-7) | Updates the fields and keeps the status. Sends `order_edited` to assigned technicians. An address change resets the coordinates through a trigger. |
-| `set_checklist_items(p_order_id uuid, p_items jsonb) returns void` | Not `completed` or `cancelled` | Replaces the list from `[{ "id": uuid or null, "label": text }]`. Array order sets `position`, and retained IDs keep their ticks. Sends `order_edited`. |
+| `create_work_order(p_job_title text, p_client_name text, p_client_address text, p_contact_number text, p_description text, p_priority order_priority, p_category order_category, p_scheduled_start timestamptz, p_estimated_minutes integer, p_technician_ids uuid[] default '{}', p_checklist text[] default '{}') returns uuid` | Always | Takes the next order number from `companies`, adds the technicians as `pending` and the checklist, refreshes the status, and sends `order_assigned` with the title "New work order" and the body `WO-00008 · <job title> · 12 Nov, 09:00` (Ljubljana time). `p_estimated_minutes` must be 15 to 480 (`invalid_input`). Technicians must be active and in the company, or it raises `invalid_technician`. A repeated technician ID counts once. Blank checklist entries are dropped. With no technicians the order stays `new`. |
+| `update_work_order(p_order_id uuid, p_job_title text, p_client_name text, p_client_address text, p_contact_number text, p_description text, p_priority order_priority, p_category order_category, p_scheduled_start timestamptz, p_estimated_minutes integer) returns void` | Not `completed` or `cancelled` (A-7) | Updates the fields and keeps the status. Sends `order_edited` to assigned technicians with the title "Work order updated" and the body `WO-00042 · <job title> · 12 Nov, 09:00`. It writes nothing and sends nothing when no field changed. The same 15 to 480 minute rule as create applies, and a failed check raises `invalid_input`. An address change resets the coordinates through a trigger. |
+| `set_checklist_items(p_order_id uuid, p_items jsonb) returns void` | Not `completed` or `cancelled` | Replaces the list from `[{ "id": uuid or null, "label": text }]`. Array order sets `position`, and retained IDs keep their ticks (`done_at`, `done_by`). Blank labels are dropped, and an ID that is not an item of the order raises `invalid_input`. Sends `order_edited` (same texts as `update_work_order`), unless the items, labels and order did not change. |
 | `set_order_technicians(p_order_id uuid, p_technician_ids uuid[]) returns void` | `new`, `waiting`, `scheduled` (A-7) | Adds new technicians as `pending` and removes the others. Closes a removed technician's pending decline as `approved`. Refreshes the status and sends `order_assigned` to the new technicians. Raises `invalid_technician` for an inactive user, a non-technician, or another company. |
-| `cancel_work_order(p_order_id uuid) returns void` | `new`, `waiting`, `scheduled` (AC-10) | Sets `cancelled`, `cancelled_at`, and `cancelled_by`. Sends `order_cancelled`. |
+| `schedule_work_order(p_order_id uuid, p_scheduled_start timestamptz, p_estimated_minutes integer, p_technician_ids uuid[]) returns void` | `new`, `waiting`, `scheduled` (A-7, A-60) | One atomic write for the calendar's drop, move, reassign, resize and unassign (MGR-16). `p_estimated_minutes` must be 15 to 480 (`invalid_input`), and the technicians must be active and in the company (`invalid_technician`). A repeated ID counts once. Updates `scheduled_start` and `scheduled_end` when they change, then diffs the technicians like `set_order_technicians`: new ones are added as `pending`, and a removed technician's pending decline closes as `approved`. Refreshes the status. Sends `order_edited` ("Work order updated") to the technicians who stay, only when the slot changed, and `order_assigned` ("New work order") to the new technicians, both with the body `WO-00042 · <job title> · 12 Nov, 09:00` for the new start. Removed technicians get nothing (section 12). With nothing changed it writes and sends nothing. |
+| `cancel_work_order(p_order_id uuid) returns void` | `new`, `waiting`, `scheduled` (AC-10) | Sets `cancelled`, `cancelled_at`, and `cancelled_by`. Sends `order_cancelled` with the title "Work order cancelled" and the body `WO-00042 · <job title> · 12 Nov, 09:00`. |
 | `decide_decline_request(p_request_id uuid, p_approve boolean) returns void` | Request is `pending` | Approval deletes the technician's row. Rejection sets `accepted`. Refreshes the status and sends `decline_approved` or `decline_rejected`. |
 | `finish_work_on_behalf(p_order_id uuid, p_technician_id uuid, p_finished_at timestamptz, p_started_at timestamptz default null, p_no_signature_reason text default null) returns order_status` | `waiting`, `scheduled`, `in_progress`; `now() >= scheduled_start`; technician not finished (A-13) | See the rules below. |
 
@@ -1403,8 +1558,15 @@ These are `security invoker` in `public`, so RLS applies and no `private` layer 
 | Function | Used for | Definition |
 | --- | --- | --- |
 | `get_schedule_conflicts(p_technician_ids uuid[], p_start timestamptz, p_end timestamptz, p_exclude_order_id uuid default null) returns table (technician_id uuid, work_order_id uuid, order_code text, job_title text, scheduled_start timestamptz, scheduled_end timestamptz)` | MGR-7, AC-12 | Orders that overlap the range, where that technician is `accepted` and the order is not `completed` or `cancelled`. It warns only and blocks nothing. |
-| `get_technician_workload(p_from timestamptz, p_to timestamptz) returns table (technician_id uuid, scheduled_minutes integer, order_count integer)` | MGR-3 | `waiting`, `scheduled`, and `in_progress` orders that start in the range. |
-| `get_manager_dashboard(p_from timestamptz, p_to timestamptz) returns table (urgent_open integer, active integer, completed integer, average_duration_seconds integer)` | MGR-1, A-1, A-3 | Urgent and active ignore the range. Completed and average use `completed` orders with `finished_at` in the range. |
+| `get_technician_stats(p_technician_id uuid, p_day_from timestamptz, p_day_to timestamptz, p_month_from timestamptz, p_month_to timestamptz) returns table (today_orders integer, today_in_progress integer, month_completed integer, month_work_seconds bigint, month_average_work_seconds integer)` | MGR-12, A-33 | One row for a technician of the caller's company, none otherwise. Today counts the technician's orders that start in the day range and are not `cancelled`. The month values use the technician's `finished_at` in the month range, like `get_my_statistics`. |
+| `get_technician_daily_activity(p_technician_id uuid, p_from timestamptz, p_to timestamptz) returns table (day date, completed_orders integer, work_seconds bigint)` | MGR-12, A-34 | Days with finished work, grouped by `finished_at` in `private.app_timezone()`. The app fills the empty days. |
+| `get_technician_orders(p_technician_id uuid, p_search text default null, p_status order_status default null, p_priority order_priority default null, p_category order_category default null, p_from timestamptz default null, p_to timestamptz default null, p_sort text default 'appointment', p_limit integer default 20, p_offset integer default 0) returns table (id, order_code, job_title, client_name, scheduled_start, scheduled_end, estimated_minutes, status, priority, category, confirmation, work_state, assigned_at, total_count)` | MGR-12, A-36 | The technician's orders. Search uses `strpos` over the lower-cased order code, job title and client name. `p_from` and `p_to` filter `scheduled_start`. `p_sort` is `assigned` (newest assignment first) or `appointment` (newest first). `total_count` is the count before the limit. |
+| `get_work_orders(p_search text default null, p_statuses order_status[] default null, p_priority order_priority default null, p_from timestamptz default null, p_to timestamptz default null, p_finished_from timestamptz default null, p_finished_to timestamptz default null, p_sort text default 'newest', p_limit integer default 10, p_offset integer default 0) returns table (id, order_code, job_title, client_name, client_address, scheduled_start, scheduled_end, estimated_minutes, status, priority, category, technician_names text[], total_count)` | MGR-2, MGR-5, A-38, A-44, A-45 | The company's orders from `private.managed_company_id()`. A null or empty `p_statuses` means every status. `p_from` and `p_to` filter `scheduled_start`, and `p_finished_from` and `p_finished_to` filter `finished_at`. `p_sort` is `newest` (newest appointment first, `scheduled_start desc, id`) or `earliest` (`scheduled_start asc, id`), and any other value means `newest`. Search uses `strpos` over the lower-cased order code, job title, client name and client address. `technician_names` lists the assigned technicians in assignment order. The limit is clamped to 1 to 50. `total_count` is the count before the limit. |
+| `get_work_order_counts(p_search text default null, p_priority order_priority default null, p_from timestamptz default null, p_to timestamptz default null, p_finished_from timestamptz default null, p_finished_to timestamptz default null) returns table (status order_status, order_count integer)` | MGR-5, A-38, A-44 | Orders per status for the same filters as `get_work_orders`, without the status filter. A status with no orders has no row. |
+| `get_technician_workload(p_from timestamptz, p_to timestamptz) returns table (technician_id uuid, scheduled_minutes integer, order_count integer)` | MGR-3, A-65 | `waiting`, `scheduled`, and `in_progress` orders that start in the range. `scheduled_minutes` sums `estimated_minutes`. A technician without such an order has no row. Implemented in the `manager_calendar` migration (task 008). |
+| `get_calendar_entries(p_from timestamptz, p_to timestamptz) returns table (id uuid, order_code text, job_title text, client_name text, client_address text, category order_category, priority order_priority, status order_status, scheduled_start timestamptz, scheduled_end timestamptz, estimated_minutes integer, technician_id uuid, confirmation confirmation_state, work_state work_state, started_at timestamptz, finished_at timestamptz, entered_by_manager boolean)` | MGR-14, A-62, A-69 | One row for each order and technician pair, for company orders that are not `cancelled`. A row qualifies when the planned slot, or that technician's actual work (`started_at` to `finished_at`, or to now while unfinished), overlaps the range. `started_at` and `finished_at` are the technician's own. `entered_by_manager` is true when `started_by` or `finished_by` differs from the technician. Ordered by `scheduled_start`. |
+| `get_manager_dashboard(p_from timestamptz, p_to timestamptz) returns table (urgent_open integer, active integer, completed integer, average_duration_seconds integer)` | MGR-1, A-1, A-3, A-42 | One row. Urgent counts `urgent` orders that are `new`, `waiting`, `scheduled`, or `in_progress`, and active counts `waiting`, `scheduled`, and `in_progress`. Both ignore the range. Completed and average use `completed` orders with `finished_at` in the range, and the average is `null` without any. The web dashboard calls it twice: for today until now, and for yesterday until the same time. |
+| `get_manager_daily_completed(p_from timestamptz, p_to timestamptz) returns table (day date, completed_orders integer, average_duration_seconds integer)` | A-43 | Days with `completed` orders of the company, grouped by `finished_at` in `private.app_timezone()`. The average is the mean `duration_seconds`. The app fills the empty days. |
 | `get_my_statistics(p_from timestamptz, p_to timestamptz) returns table (completed_orders integer, work_seconds bigint, average_work_seconds integer)` | TEC-13 | Uses the caller's rows, with the caller's `finished_at` in the range (A-17). Work seconds cover all of the caller's finished rows. The count and average cover `completed` orders only. |
 | `get_my_weekly_completed(p_weeks integer default 12) returns table (week_start date, completed_orders integer)` | TEC-13 | Monday-based weeks in `private.app_timezone()`. |
 
@@ -1414,13 +1576,25 @@ Edge Functions call these with the secret key, and they are granted only to `ser
 
 | Function | Effect |
 | --- | --- |
-| `company_create(p_actor_id uuid, p_name text) returns uuid` | Creates a company. Administrator only. |
-| `account_create_profile(p_actor_id uuid, p_user_id uuid, p_role app_role, p_company_id uuid, p_full_name text, p_email text) returns void` | Inserts the profile with `must_change_password = true`. |
-| `account_assert_manageable(p_actor_id uuid, p_target_id uuid) returns void` | Raises `not_authorized` when the actor cannot manage the target. |
-| `account_mark_password_temporary(p_actor_id uuid, p_target_id uuid) returns void` | Sets `must_change_password = true`. |
-| `account_deactivate(p_actor_id uuid, p_target_id uuid) returns void` | Sets `deactivated_at`. Raises `open_orders_exist` if the technician has an unfinished row on a `waiting`, `scheduled`, or `in_progress` order (AC-17, A-14). |
+| `account_assert_can_create(p_actor_id uuid, p_role app_role, p_company_id uuid, p_count integer default 1) returns void` | Runs before any Auth user is created. Checks that the actor is the administrator, that the company exists (`company_not_found`; `p_company_id` is null for a new company), and that active managers plus `p_count` stay at most 3 (`manager_limit_reached`). Other roles raise `not_authorized` until the manager task adds technicians. |
+| `company_create(p_actor_id uuid, p_name text, p_industry text, p_country_code text, p_city text, p_address text, p_phone text, p_email text, p_working_days smallint[] default null, p_work_start time default null, p_work_end time default null, p_managers jsonb default '[]') returns uuid` | Administrator only. In one transaction: the company, a profile with `must_change_password = true` for each `{ user_id, full_name, email, phone }` in `p_managers` (at most 3), and the log entries. Normalizes the phone, email, country, and weekdays. Constraint failures raise `invalid_input`. |
+| `account_create_profile(p_actor_id uuid, p_user_id uuid, p_role app_role, p_company_id uuid, p_full_name text, p_email text, p_phone text default null) returns void` | Locks the company row, counts active managers, raises `manager_limit_reached` at 3, inserts the profile with `must_change_password = true`, and logs `user_created`. |
+| `account_assert_manageable(p_actor_id uuid, p_target_id uuid) returns void` | Raises `not_authorized` when the actor cannot manage the target. The administrator manages active managers, and an active manager manages active technicians of their own company. Deactivated accounts are not manageable. |
+| `account_mark_password_temporary(p_actor_id uuid, p_target_id uuid) returns void` | Sets `must_change_password = true` and logs `password_reset`. |
+| `account_deactivate(p_actor_id uuid, p_target_id uuid) returns void` | Sets `deactivated_at` and logs `user_deactivated`. An already deactivated account is left as is, with no second entry, so a failed ban can be retried. A manager can deactivate a technician of their own company, and then `open_orders_exist` is raised if the technician has an unfinished row on a `waiting`, `scheduled`, or `in_progress` order (AC-17, A-14). |
+| `account_log_password_changed(p_actor_id uuid) returns void` | Logs `password_changed` for the actor's own account when the actor is a manager (A-28). Other roles write nothing. |
 | `company_prepare_deletion(p_actor_id uuid, p_company_id uuid, p_confirm_name text) returns uuid[]` | Raises `name_mismatch` unless the name matches. Returns the company's user IDs. |
 | `company_delete(p_actor_id uuid, p_company_id uuid, p_confirm_name text) returns void` | Deletes the company, and the database cascades to its rows. |
+
+### 8.7 Administrator functions
+
+The web app calls these with the administrator's session. They follow section 8.1: a `security definer` function in `private` with a `security invoker` wrapper in `public`, identity from `private.is_system_admin()`, and `not_authorized` for anyone else. `EXECUTE` goes to `authenticated` only.
+
+| Function | Used for | Effect |
+| --- | --- | --- |
+| `update_company(p_company_id uuid, p_name text, p_industry text, p_country_code text, p_city text, p_address text, p_phone text, p_email text, p_working_days smallint[] default null, p_work_start time default null, p_work_end time default null) returns text[]` | ADM-9 | Compares the normalized values with the stored ones. With no change it writes nothing and returns `{}`. Otherwise it updates the row, logs one `company_updated` entry with `{ "changed_fields": [...] }` and, on a rename, `previous_name`, and returns the changed field names. The field names are the column names, with `working_hours` for the start and end together. Raises `company_not_found` and `invalid_input`. |
+| `get_admin_overview() returns table (company_count integer, manager_count integer, technician_count integer)` | ADM-7 | Counts companies and active managers and technicians. The administrator is not counted. |
+| `get_admin_companies(p_company_id uuid default null, p_search text default null, p_has_manager boolean default null) returns table (id, company_code, name, industry, country_code, city, address, phone, email, working_days, work_start, work_end, created_at, manager_count, manager_names text[], technician_count)` | ADM-1, ADM-8, ADM-9 | Company rows, newest first, with active manager names and counts. The administrator cannot read technician rows, so technicians are a number only. Search uses `strpos` over the lower-cased name and code, so no LIKE escaping is needed. |
 
 ## 9. Edge Functions that depend on this schema
 
@@ -1428,18 +1602,21 @@ Each function verifies the caller's JWT first, and that user ID becomes `p_actor
 
 | Function | Steps |
 | --- | --- |
-| `create-company` | `company_create`, then the `create-account` steps for the first manager. |
-| `create-account` | `admin.createUser({ email, password, email_confirm: true })`, then `account_create_profile`. If the second step fails, `admin.deleteUser`. A user with no profile sees no data. |
-| `reset-password` | `account_assert_manageable`, `admin.updateUserById(id, { password })`, then `account_mark_password_temporary`. The order matters, because the Auth trigger clears the flag. |
-| `deactivate-account` | `account_deactivate`, then `admin.updateUserById(id, { ban_duration: '876000h' })`. |
+| `create-company` | `account_assert_can_create(actor, 'manager', null, n)` for 0 to 3 managers. For each manager, a generated password and `admin.createUser({ email, password, email_confirm: true })`. Then `company_create` with the new user IDs. If any step fails, the Auth users created so far are deleted, so nothing remains (A-27, P-3). Returns the code and the credentials once. |
+| `create-account` | `account_assert_can_create`, a generated password and `admin.createUser`, then `account_create_profile`. If the second step fails, `admin.deleteUser`. A user with no profile sees no data. Returns the credentials once. |
+| `reset-password` | `account_assert_manageable`, a generated password and `admin.updateUserById(id, { password })`, then `account_mark_password_temporary`. The order matters, because the Auth trigger clears the flag. The Admin API also ends every session of that user. |
+| `deactivate-account` | `account_deactivate`, then `admin.updateUserById(id, { ban_duration: '876000h' })`. The ban also ends the user's sessions. `account_deactivate` is idempotent, so a failed ban can be retried. |
+| `change-password` | The first sign-in (AC-3). Checks that the caller is active and still has a temporary password, then changes the password through Auth's user endpoint (`PUT /auth/v1/user`) with the caller's own token, then `account_log_password_changed`. The Admin API is not used here, because it ends the caller's own session (checked on 2026-11-08). The user endpoint keeps it and refuses the temporary password itself (`same_password`). |
 | `change-email` | Verifies the current password with a separate, sessionless sign-in, then checks `profiles.email` for the new address on another account and returns `email_exists` (409) if it is taken, because `updateUserById` reports a taken address as a 500 with no code. Then `admin.updateUserById(id, { email, email_confirm: true })`, looking up the address once more if that call fails without a code. The Auth trigger updates `profiles.email`. |
 | `delete-company` | `company_prepare_deletion`, removes both buckets' `{company_id}/` files through Storage (up to 1,000 per call), `company_delete`, then `admin.deleteUser` for each saved ID. |
 | `order-route` | Reads the order with the caller's token to prove access. Geocodes if `geocode_status = 'pending'`, saves the result with the secret key, and returns the route. A saved `not_found` avoids repeat provider calls. |
 | `send-push` | Uses `verify_jwt = false` and accepts only the secret key. Sends through Expo, sets `push_sent_at`, and deletes tokens that Expo reports as unregistered. |
 
-Passwords change on the client with `supabase.auth.updateUser({ password, current_password })`, which needs `supabase-js` 2.102.0 or later. The Auth trigger then clears `must_change_password`.
+The first password change, from a temporary password, goes through `change-password`, which writes the log entry (A-29). Later changes in profile settings (ADM-6, MGR-18) use `supabase.auth.updateUser({ password, current_password })`, which needs `supabase-js` 2.102.0 or later; those tasks decide their own logging. In both cases the Auth trigger clears `must_change_password`.
 
-The first administrator is created by the setup script, which calls `admin.createUser` and inserts the `system_admin` profile with the secret key.
+Edge Function inputs are validated with Zod (`npm:zod@4`). Failures return `{ "code": "..." }` with the codes from section 8.1, and `email_exists` also returns the email.
+
+The first administrator is created by the setup script, which calls `admin.createUser` and inserts the `system_admin` profile with the secret key and `must_change_password = false`, because that password is permanent (PRD A-20).
 
 ## 10. Project settings
 
@@ -1472,7 +1649,7 @@ Confirm in the first setup step that `admin.createUser` still works with sign-up
 | AC-10 | `cancel_work_order` status check and `get_manager_dashboard` filter |
 | AC-11 | `order_photos.slot` and the Storage insert policy |
 | AC-12 | `get_schedule_conflicts` |
-| AC-13 | `order_technicians`, `work_orders`, and `technician_breaks` |
+| AC-13 | `get_calendar_entries` over `order_technicians` and `work_orders`, `technician_breaks` read through RLS, and `schedule_work_order` for the drag-and-drop changes (A-58 to A-61) |
 | AC-14 | Coordinates and `geocode_status` on `work_orders`, and `order-route` |
 | AC-16 | `notifications`, `push_tokens`, and `dispatch_notification` |
 | AC-17 | `account_deactivate` |

@@ -200,7 +200,7 @@ Each assigned technician has a confirmation state and a work state (`docs/PRD.md
 - **Times entered by a manager:** Mark them with a visible text label, such as “Entered by manager”, using a neutral tag.
 - **Overlap warning:** Use the Waiting colors with an alert icon and text naming the conflicting orders. It is not an error, so the action to continue stays enabled.
 - **Locked orders:** Content on a `Completed` or `Cancelled` order stays fully legible. Use a read-only appearance rather than placeholder colors.
-- **Calendar entries:** Entries can look clickable on the web, but show no drag handles or resize affordances.
+- **Calendar entries:** Entries can look clickable on the web. Cards in the unassigned list show a drag handle, and blocks that can still be changed show a resize edge on their right side. Locked blocks (`In progress`, `Completed`) show neither.
 - **Map:** Keep the map attribution visible and legible.
 - **No connection:** On Android, use an icon with plain-language text saying that an internet connection is required.
 

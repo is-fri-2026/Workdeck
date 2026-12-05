@@ -1,4 +1,4 @@
-CLAUDE.md
+Claude.md
 # Project rules
 
 ## Sources of truth
@@ -7,7 +7,7 @@ Read the relevant file before changing anything:
 
 - Product requirements: `docs/PRD.md`
 - Architecture and tech: `docs/Tech.md`
-- Database schema and access rules: `docs/DB.md`
+- Database schema and access rules: `docs/db.md`
 - UI and design rules: `docs/Design.md`
 - Feature specifications for web app: `apps/web/tasks/`
 - Feature specifications for mobile app: `apps/mobile/tasks/`
@@ -24,6 +24,7 @@ In `tasks/`, read only files ending in `.TODO.md` or `.REWORK.md`. Never open a 
 - Schema changes ship as versioned migration files. No ad-hoc SQL.
 - Every new table enables RLS and declares an explicit policy in the same migration. A table without a policy is not done.
 - Reuse existing components and design tokens before creating new ones.
+- Do not read README.md file, do not use his context for development, your main source of context is PRD.md file in docs/PRD.md
 
 ## Verification
 

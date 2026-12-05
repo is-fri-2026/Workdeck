@@ -2,11 +2,17 @@
   "private": true,
   "packageManager": "pnpm@12.18.0",
   "scripts": {
+    "dev": "pnpm --filter web dev",
     "typecheck": "pnpm -r typecheck",
     "lint": "pnpm -r lint"
   },
   "name": "Workdeck",
   "version": "1.0.0",
+  "devDependencies": {
+    "@supabase/supabase-js": "^2.119.0",
+    "tsx": "^4.23.15",
+    "vitest": "^5.1.0"
+  },
   "dependencies": {
     "expo": "~58.0.23",
     "react": "19.3.0",

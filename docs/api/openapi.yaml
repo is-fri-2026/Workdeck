@@ -1,0 +1,3095 @@
+openapi: 3.1.0
+info:
+  title: Workdeck API
+  version: 1.0.0
+  description: |
+    The REST API that the Workdeck web app, the Android app, and the AI agent use.
+    It is the HTTP API of the Workdeck Supabase project. `docs/decisions/0001-stack.md`
+    explains why, and how the agent uses it. Keep this file in sync with the
+    migrations in `supabase/migrations/` and the Edge Functions in `supabase/functions/`.
+
+    ## Parts of the API
+
+    | Part | Paths | Used for |
+    | --- | --- | --- |
+    | Auth | `/auth/v1/token` | Sign in, and refresh the access token |
+    | Reads | `GET /rest/v1/<table>` | Table rows, filtered by Row Level Security |
+    | Writes and reports | `POST /rest/v1/rpc/<function>` | Every change, plus dashboards, lists, and statistics |
+    | Privileged actions | `POST /functions/v1/<name>` | Companies, accounts, passwords, and email (Edge Functions) |
+    | Files | `/storage/v1/object/...` | Order photos and signatures |
+
+    ## Authentication
+
+    Every request sends two headers:
+
+    - `apikey`: the project's publishable key (`sb_publishable_...`). It identifies the project, not the user.
+    - `Authorization: Bearer <access token>`: the user's JWT from `POST /auth/v1/token`.
+
+    Only sign-in needs no access token. Public sign-up is turned off, so accounts are
+    created only through `create-company` and `create-account`.
+
+    ## Authorization
+
+    Authorization is checked on the server, inside PostgreSQL, for every caller:
+
+    - **Reads.** Row Level Security returns only the rows the caller may see: their company,
+      their role, and, for a technician, only the orders assigned to them. A row the caller
+      may not see is left out of the result, so it looks like it does not exist.
+    - **Writes.** Clients have `SELECT` only on tables. Every change goes through a function
+      below. The function takes the caller from the token, never from a parameter, and checks
+      role, company, and order state.
+    - **Edge Functions** verify the token, then check the caller's rights again in SQL.
+    - A user with a temporary password, or a deactivated user, gets no data except their
+      own profile.
+
+    ## Errors
+
+    - **Database functions** return HTTP 400 when a rule fails. The stable code is in `message`,
+      for example `{"code": "P0001", "message": "invalid_order_state", ...}`.
+    - **Edge Functions** return `{"code": "..."}` with a matching status, for example 403 for
+      `not_authorized` or 409 for `email_exists`.
+    - A missing or expired token returns 401.
+
+    ## Not covered here
+
+    - **Realtime** (live updates) uses a WebSocket, not HTTP. The private channels are
+      `company:{company_id}:orders` (event `order_changed`, managers only) and
+      `user:{user_id}:notifications` (event `notification_created`, that user only).
+    - **Planned, not built yet:** `decide_decline_request` (MGR-10),
+      `finish_work_on_behalf` (MGR-11),
+      `mark_notifications_read`, `register_push_token`, and `unregister_push_token`
+      (TEC-16, MGR-17), and the Edge Functions `delete-company` (ADM-5), `order-route`
+      (TEC-6), and `send-push` (TEC-16). Their contracts are in `docs/db.md` sections 8 and 9.
+servers:
+  - url: https://{projectRef}.supabase.co
+    description: The Workdeck Supabase project
+    variables:
+      projectRef:
+        default: project-ref
+        description: The project reference, from the Supabase dashboard under Project Settings.
+security:
+  - apiKey: []
+    bearerAuth: []
+tags:
+  - name: Auth
+    description: Sign in and refresh the access token.
+  - name: Admin
+    description: Used by the system administrator in the web app.
+  - name: Manager
+    description: Used by managers in the web app, and by the AI agent's read-only tools.
+  - name: Technician
+    description: Used by technicians in the Android app.
+  - name: Reads
+    description: Table reads through the Data API. Row Level Security filters every result.
+  - name: Accounts
+    description: Edge Functions for companies, accounts, passwords, and email.
+  - name: Files
+    description: Order photos and signatures in Supabase Storage.
+
+paths:
+  # ---------------------------------------------------------------------------
+  # Auth
+  # ---------------------------------------------------------------------------
+  /auth/v1/token:
+    post:
+      tags: [Auth]
+      operationId: getToken
+      summary: Sign in or refresh the access token
+      description: |
+        With `grant_type=password`, signs in with email and password. With
+        `grant_type=refresh_token`, exchanges a refresh token for a new access token.
+        The apps call this through `supabase.auth.signInWithPassword` and the client's
+        automatic refresh. A deactivated account fails with `user_banned`.
+      security:
+        - apiKey: []
+      parameters:
+        - name: grant_type
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [password, refresh_token]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/PasswordGrant'
+                - $ref: '#/components/schemas/RefreshTokenGrant'
+      responses:
+        '200':
+          description: The session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        '400':
+          description: Wrong email or password (`invalid_credentials`), a deactivated account (`user_banned`), or an invalid refresh token.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthError'
+
+  # ---------------------------------------------------------------------------
+  # Reads: GET /rest/v1/<table>
+  # ---------------------------------------------------------------------------
+  /rest/v1/companies:
+    get:
+      tags: [Reads]
+      operationId: listCompanies
+      summary: Read companies
+      description: The administrator reads every company. A manager or technician reads only their own company.
+      parameters:
+        - $ref: '#/components/parameters/Select'
+        - $ref: '#/components/parameters/Order'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/Filters'
+      responses:
+        '200':
+          description: The companies the caller may see.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Company'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/profiles:
+    get:
+      tags: [Reads]
+      operationId: listProfiles
+      summary: Read user profiles
+      description: |
+        Everyone reads their own profile. A manager reads every profile of their company.
+        The administrator reads administrators and managers, but not technicians.
+        The AI agent's `list_technicians` tool uses this read.
+      parameters:
+        - $ref: '#/components/parameters/Select'
+        - $ref: '#/components/parameters/Order'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/Filters'
+      responses:
+        '200':
+          description: The profiles the caller may see.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Profile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/work_orders:
+    get:
+      tags: [Reads]
+      operationId: listWorkOrders
+      summary: Read work orders
+      description: |
+        A manager reads every order of their company. A technician reads only the orders
+        assigned to them. The administrator reads none. Related rows can be embedded through
+        `select`, for example `select=*,order_checklist_items(*)`.
+      parameters:
+        - $ref: '#/components/parameters/Select'
+        - $ref: '#/components/parameters/Order'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/Filters'
+      responses:
+        '200':
+          description: The work orders the caller may see.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WorkOrder'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/order_technicians:
+    get:
+      tags: [Reads]
+      operationId: listOrderTechnicians
+      summary: Read technicians on orders
+      description: |
+        A manager reads every row of their company. A technician reads only their own rows,
+        so never a colleague's comment or work time. The AI agent's `check_availability` and
+        `find_free_slots` tools read this joined with `work_orders`.
+      parameters:
+        - $ref: '#/components/parameters/Select'
+        - $ref: '#/components/parameters/Order'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/Filters'
+      responses:
+        '200':
+          description: The rows the caller may see.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrderTechnician'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/order_checklist_items:
+    get:
+      tags: [Reads]
+      operationId: listOrderChecklistItems
+      summary: Read checklist items
+      description: Managers read their company's items. Technicians read the items of orders assigned to them.
+      parameters:
+        - $ref: '#/components/parameters/Select'
+        - $ref: '#/components/parameters/Order'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/Filters'
+      responses:
+        '200':
+          description: The checklist items the caller may see.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrderChecklistItem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/order_photos:
+    get:
+      tags: [Reads]
+      operationId: listOrderPhotos
+      summary: Read order photos
+      description: |
+        Managers read their company's photos. Technicians read the photos of orders assigned
+        to them. The file itself is read through a signed URL (`/storage/v1/object/sign/...`).
+      parameters:
+        - $ref: '#/components/parameters/Select'
+        - $ref: '#/components/parameters/Order'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/Filters'
+      responses:
+        '200':
+          description: The photos the caller may see.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrderPhoto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/order_signatures:
+    get:
+      tags: [Reads]
+      operationId: listOrderSignatures
+      summary: Read order signatures
+      description: Managers read their company's signatures. Technicians read the signatures of orders assigned to them.
+      parameters:
+        - $ref: '#/components/parameters/Select'
+        - $ref: '#/components/parameters/Order'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/Filters'
+      responses:
+        '200':
+          description: The signatures the caller may see.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrderSignature'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/order_decline_requests:
+    get:
+      tags: [Reads]
+      operationId: listOrderDeclineRequests
+      summary: Read decline requests
+      description: Managers read their company's requests. Technicians read only their own.
+      parameters:
+        - $ref: '#/components/parameters/Select'
+        - $ref: '#/components/parameters/Order'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/Filters'
+      responses:
+        '200':
+          description: The decline requests the caller may see.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrderDeclineRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/technician_breaks:
+    get:
+      tags: [Reads]
+      operationId: listTechnicianBreaks
+      summary: Read technician breaks
+      description: Managers read their company's breaks. Technicians read only their own.
+      parameters:
+        - $ref: '#/components/parameters/Select'
+        - $ref: '#/components/parameters/Order'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/Filters'
+      responses:
+        '200':
+          description: The breaks the caller may see.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TechnicianBreak'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/notifications:
+    get:
+      tags: [Reads]
+      operationId: listNotifications
+      summary: Read my notifications
+      description: Every user reads only their own notifications.
+      parameters:
+        - $ref: '#/components/parameters/Select'
+        - $ref: '#/components/parameters/Order'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/Filters'
+      responses:
+        '200':
+          description: The caller's notifications.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Notification'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/activity_logs:
+    get:
+      tags: [Reads]
+      operationId: listActivityLogs
+      summary: Read the activity log
+      description: Only the system administrator reads the activity log. Everyone else gets an empty list.
+      parameters:
+        - $ref: '#/components/parameters/Select'
+        - $ref: '#/components/parameters/Order'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/Filters'
+      responses:
+        '200':
+          description: The log entries.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ActivityLog'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/technician_availability:
+    get:
+      tags: [Reads]
+      operationId: listTechnicianAvailability
+      summary: Read technician availability
+      description: |
+        A view. Each active technician is `on_site` (clock running), `on_break`, or
+        `available`. It is calculated, never stored, and the same RLS rules as `profiles` apply.
+      parameters:
+        - $ref: '#/components/parameters/Select'
+        - $ref: '#/components/parameters/Order'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
+        - $ref: '#/components/parameters/Filters'
+      responses:
+        '200':
+          description: The availability of the technicians the caller may see.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TechnicianAvailability'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ---------------------------------------------------------------------------
+  # Admin functions
+  # ---------------------------------------------------------------------------
+  /rest/v1/rpc/get_admin_overview:
+    post:
+      tags: [Admin]
+      operationId: getAdminOverview
+      summary: Count companies, managers, and technicians
+      description: Counts companies and active managers and technicians (ADM-7). The administrator is not counted.
+      requestBody:
+        $ref: '#/components/requestBodies/NoArguments'
+      responses:
+        '200':
+          description: One row.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminOverview'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/get_admin_companies:
+    post:
+      tags: [Admin]
+      operationId: getAdminCompanies
+      summary: List companies with their managers
+      description: |
+        Company rows, newest first, with the active managers' names and counts (ADM-1, ADM-8, ADM-9).
+        Technicians are a number only, because the administrator cannot read technician rows.
+        Search matches the company name and code.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                p_company_id:
+                  type: [string, 'null']
+                  format: uuid
+                  description: Return only this company.
+                p_search:
+                  type: [string, 'null']
+                p_has_manager:
+                  type: [boolean, 'null']
+                  description: Only companies with (true) or without (false) an active manager.
+      responses:
+        '200':
+          description: The companies.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AdminCompanyRow'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/update_company:
+    post:
+      tags: [Admin]
+      operationId: updateCompany
+      summary: Edit a company
+      description: |
+        Updates the company's details and working hours, and logs one `company_updated`
+        entry (ADM-9). With no change it writes nothing and returns an empty list.
+        Raises `company_not_found` and `invalid_input`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCompanyBody'
+      responses:
+        '200':
+          description: The names of the changed fields. `working_hours` stands for the start and end together.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
+        '400':
+          $ref: '#/components/responses/RuleError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ---------------------------------------------------------------------------
+  # Manager functions
+  # ---------------------------------------------------------------------------
+  /rest/v1/rpc/create_work_order:
+    post:
+      tags: [Manager]
+      operationId: createWorkOrder
+      summary: Create a work order
+      description: |
+        Creates an order with the next order number of the caller's company (MGR-4). The
+        technicians are added as `pending` and get an `order_assigned` notification. With no
+        technicians the order stays `new`. This is also the only write behind AI order drafting:
+        it runs when the manager clicks Create order.
+
+        Raises `invalid_input` when `p_estimated_minutes` is not 15 to 480, and
+        `invalid_technician` for an inactive technician or one from another company.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateWorkOrderBody'
+      responses:
+        '200':
+          description: The new order's ID.
+          content:
+            application/json:
+              schema:
+                type: string
+                format: uuid
+        '400':
+          $ref: '#/components/responses/RuleError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/update_work_order:
+    post:
+      tags: [Manager]
+      operationId: updateWorkOrder
+      summary: Edit a work order's details
+      description: |
+        Updates the details and keeps the status (MGR-8). Assigned technicians get an
+        `order_edited` notification. Nothing is written when no field changed. An address
+        change resets the saved coordinates. Raises `invalid_order_state` on a `completed`
+        or `cancelled` order.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateWorkOrderBody'
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: '#/components/responses/RuleError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/set_checklist_items:
+    post:
+      tags: [Manager]
+      operationId: setChecklistItems
+      summary: Replace an order's checklist
+      description: |
+        Replaces the list. The array order sets the position, and items that keep their ID
+        keep their ticks. Blank labels are dropped. Not allowed on `completed` or `cancelled`
+        orders.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_order_id, p_items]
+              properties:
+                p_order_id:
+                  type: string
+                  format: uuid
+                p_items:
+                  type: array
+                  items:
+                    type: object
+                    required: [label]
+                    properties:
+                      id:
+                        type: [string, 'null']
+                        format: uuid
+                        description: An existing item's ID, or null for a new item.
+                      label:
+                        type: string
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: '#/components/responses/RuleError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/set_order_technicians:
+    post:
+      tags: [Manager]
+      operationId: setOrderTechnicians
+      summary: Replace an order's technicians
+      description: |
+        Adds new technicians as `pending` and removes the others (MGR-8). New technicians get an
+        `order_assigned` notification. Allowed on `new`, `waiting`, and `scheduled` orders only.
+        Raises `invalid_technician` for an inactive user, a non-technician, or another company.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_order_id, p_technician_ids]
+              properties:
+                p_order_id:
+                  type: string
+                  format: uuid
+                p_technician_ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: '#/components/responses/RuleError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/cancel_work_order:
+    post:
+      tags: [Manager]
+      operationId: cancelWorkOrder
+      summary: Cancel a work order
+      description: |
+        Allowed only before work starts: `new`, `waiting`, or `scheduled` (MGR-9, AC-10).
+        The order stays in the list as `cancelled`, and its technicians get an
+        `order_cancelled` notification.
+      requestBody:
+        $ref: '#/components/requestBodies/OrderId'
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: '#/components/responses/RuleError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/get_work_orders:
+    post:
+      tags: [Manager]
+      operationId: getWorkOrders
+      summary: List the company's work orders
+      description: |
+        The orders list with search, filters, and paging (MGR-2, MGR-5). Search matches the
+        order ID, job title, client name, and address. `p_from` and `p_to` filter the
+        appointment start. `p_finished_from` and `p_finished_to` filter the finish time.
+        The limit is clamped to 1 to 50.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                p_search:
+                  type: [string, 'null']
+                p_statuses:
+                  type: [array, 'null']
+                  description: Null or empty means every status.
+                  items:
+                    $ref: '#/components/schemas/OrderStatus'
+                p_priority:
+                  anyOf:
+                    - $ref: '#/components/schemas/OrderPriority'
+                    - type: 'null'
+                p_from:
+                  type: [string, 'null']
+                  format: date-time
+                p_to:
+                  type: [string, 'null']
+                  format: date-time
+                p_finished_from:
+                  type: [string, 'null']
+                  format: date-time
+                p_finished_to:
+                  type: [string, 'null']
+                  format: date-time
+                p_sort:
+                  type: string
+                  enum: [newest, earliest]
+                  default: newest
+                p_limit:
+                  type: integer
+                  default: 10
+                p_offset:
+                  type: integer
+                  default: 0
+      responses:
+        '200':
+          description: One page of orders. `total_count` is the count before paging.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WorkOrderListRow'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/get_work_order_counts:
+    post:
+      tags: [Manager]
+      operationId: getWorkOrderCounts
+      summary: Count the company's orders per status
+      description: The same filters as `get_work_orders`, without the status filter. A status with no orders has no row.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                p_search:
+                  type: [string, 'null']
+                p_priority:
+                  anyOf:
+                    - $ref: '#/components/schemas/OrderPriority'
+                    - type: 'null'
+                p_from:
+                  type: [string, 'null']
+                  format: date-time
+                p_to:
+                  type: [string, 'null']
+                  format: date-time
+                p_finished_from:
+                  type: [string, 'null']
+                  format: date-time
+                p_finished_to:
+                  type: [string, 'null']
+                  format: date-time
+      responses:
+        '200':
+          description: One row per status.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WorkOrderCount'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/get_manager_dashboard:
+    post:
+      tags: [Manager]
+      operationId: getManagerDashboard
+      summary: Dashboard numbers
+      description: |
+        Urgent open orders, active orders, completed orders, and the average order duration
+        (MGR-1). Urgent and active ignore the range. Completed and average use orders
+        finished in the range.
+      requestBody:
+        $ref: '#/components/requestBodies/TimeRange'
+      responses:
+        '200':
+          description: One row.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ManagerDashboard'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/get_manager_daily_completed:
+    post:
+      tags: [Manager]
+      operationId: getManagerDailyCompleted
+      summary: Completed orders per day
+      description: Days with completed orders of the company, grouped by finish day in Ljubljana time. The app fills the empty days.
+      requestBody:
+        $ref: '#/components/requestBodies/TimeRange'
+      responses:
+        '200':
+          description: One row per day with completed orders.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DailyCompleted'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/get_schedule_conflicts:
+    post:
+      tags: [Manager]
+      operationId: getScheduleConflicts
+      summary: Find overlapping appointments
+      description: |
+        Orders that overlap the range, where the technician has accepted and the order is not
+        `completed` or `cancelled` (MGR-7, AC-12). It only warns and blocks nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_technician_ids, p_start, p_end]
+              properties:
+                p_technician_ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                p_start:
+                  type: string
+                  format: date-time
+                p_end:
+                  type: string
+                  format: date-time
+                p_exclude_order_id:
+                  type: [string, 'null']
+                  format: uuid
+                  description: The order being edited, so it does not conflict with itself.
+      responses:
+        '200':
+          description: The conflicting orders.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ScheduleConflict'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/get_team_technicians:
+    post:
+      tags: [Manager]
+      operationId: getTeamTechnicians
+      summary: List the company's technicians
+      description: |
+        The team page (MGR-12), with availability and today's orders. `p_day_from` and
+        `p_day_to` are the start and end of today. The limit is clamped to 1 to 50. Returns no
+        rows for a caller who is not a manager.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_day_from, p_day_to]
+              properties:
+                p_day_from:
+                  type: string
+                  format: date-time
+                p_day_to:
+                  type: string
+                  format: date-time
+                p_search:
+                  type: [string, 'null']
+                p_availability:
+                  anyOf:
+                    - $ref: '#/components/schemas/AvailabilityState'
+                    - type: 'null'
+                p_specialization:
+                  type: [string, 'null']
+                p_limit:
+                  type: integer
+                  default: 12
+                p_offset:
+                  type: integer
+                  default: 0
+      responses:
+        '200':
+          description: One page of technicians. `total_count` is the count before paging.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TeamTechnician'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/get_technician_stats:
+    post:
+      tags: [Manager]
+      operationId: getTechnicianStats
+      summary: One technician's statistics
+      description: Orders today, and completed orders, work time, and average time this month (A-33). No row for a technician of another company.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_technician_id, p_day_from, p_day_to, p_month_from, p_month_to]
+              properties:
+                p_technician_id:
+                  type: string
+                  format: uuid
+                p_day_from:
+                  type: string
+                  format: date-time
+                p_day_to:
+                  type: string
+                  format: date-time
+                p_month_from:
+                  type: string
+                  format: date-time
+                p_month_to:
+                  type: string
+                  format: date-time
+      responses:
+        '200':
+          description: One row, or none.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TechnicianStats'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/get_technician_daily_activity:
+    post:
+      tags: [Manager]
+      operationId: getTechnicianDailyActivity
+      summary: One technician's work per day
+      description: Days with finished work, grouped by finish day in Ljubljana time (A-34). The app fills the empty days.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_technician_id, p_from, p_to]
+              properties:
+                p_technician_id:
+                  type: string
+                  format: uuid
+                p_from:
+                  type: string
+                  format: date-time
+                p_to:
+                  type: string
+                  format: date-time
+      responses:
+        '200':
+          description: One row per day with finished work.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TechnicianDailyActivity'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/get_technician_orders:
+    post:
+      tags: [Manager]
+      operationId: getTechnicianOrders
+      summary: One technician's orders
+      description: |
+        The orders of one technician of the caller's company (A-36). Search matches the order
+        ID, job title, and client name. `p_sort` is `assigned` (newest assignment first) or
+        `appointment` (newest appointment first).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_technician_id]
+              properties:
+                p_technician_id:
+                  type: string
+                  format: uuid
+                p_search:
+                  type: [string, 'null']
+                p_status:
+                  anyOf:
+                    - $ref: '#/components/schemas/OrderStatus'
+                    - type: 'null'
+                p_priority:
+                  anyOf:
+                    - $ref: '#/components/schemas/OrderPriority'
+                    - type: 'null'
+                p_category:
+                  anyOf:
+                    - $ref: '#/components/schemas/OrderCategory'
+                    - type: 'null'
+                p_from:
+                  type: [string, 'null']
+                  format: date-time
+                p_to:
+                  type: [string, 'null']
+                  format: date-time
+                p_sort:
+                  type: string
+                  enum: [appointment, assigned]
+                  default: appointment
+                p_limit:
+                  type: integer
+                  default: 20
+                p_offset:
+                  type: integer
+                  default: 0
+      responses:
+        '200':
+          description: One page of orders. `total_count` is the count before paging.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TechnicianOrderRow'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/get_calendar_entries:
+    post:
+      tags: [Manager]
+      operationId: getCalendarEntries
+      summary: Calendar entries for a period
+      description: |
+        One row for each order and technician pair, for the company's orders that are not
+        `cancelled` (MGR-14, A-62, A-69). A row qualifies when the planned slot, or that
+        technician's actual work (start to finish, or to now while unfinished), overlaps the
+        range. `started_at` and `finished_at` are the technician's own. Ordered by appointment.
+      requestBody:
+        $ref: '#/components/requestBodies/TimeRange'
+      responses:
+        '200':
+          description: The calendar entries.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CalendarEntry'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/get_technician_workload:
+    post:
+      tags: [Manager]
+      operationId: getTechnicianWorkload
+      summary: Scheduled hours and orders per technician
+      description: |
+        `waiting`, `scheduled`, and `in_progress` orders that start in the range (MGR-3, A-65).
+        `scheduled_minutes` sums the estimated minutes. A technician without such an order has
+        no row. Shown in the calendar's technician column, with no percentage score.
+      requestBody:
+        $ref: '#/components/requestBodies/TimeRange'
+      responses:
+        '200':
+          description: One row per technician with open orders in the range.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TechnicianWorkload'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/schedule_work_order:
+    post:
+      tags: [Manager]
+      operationId: scheduleWorkOrder
+      summary: Set an order's slot and technicians from the calendar
+      description: |
+        One write for the calendar's drop, move, reassign, resize, and unassign (MGR-16, A-60).
+        Allowed on `new`, `waiting`, and `scheduled` orders only. Updates the appointment, then
+        adds new technicians as `pending` and removes the others, like `set_order_technicians`.
+        Technicians who stay get `order_edited` when the slot changed, and new technicians get
+        `order_assigned`. With nothing changed it writes and sends nothing.
+
+        Raises `invalid_input` when `p_estimated_minutes` is not 15 to 480,
+        `invalid_technician` for an inactive technician or one from another company, and
+        `invalid_order_state` for an order that has started, finished, or been cancelled.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_order_id, p_scheduled_start, p_estimated_minutes, p_technician_ids]
+              properties:
+                p_order_id:
+                  type: string
+                  format: uuid
+                p_scheduled_start:
+                  type: string
+                  format: date-time
+                p_estimated_minutes:
+                  type: integer
+                  minimum: 15
+                  maximum: 480
+                p_technician_ids:
+                  type: array
+                  description: The full new list. An empty list unassigns everyone, and the order returns to `new`.
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: '#/components/responses/RuleError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ---------------------------------------------------------------------------
+  # Technician functions
+  # ---------------------------------------------------------------------------
+  /rest/v1/rpc/accept_order:
+    post:
+      tags: [Technician]
+      operationId: acceptOrder
+      summary: Accept an assigned order
+      description: |
+        Allowed when the caller's confirmation is `pending` and the order is `waiting` or
+        `in_progress` (TEC-2). The order becomes `scheduled` when the last technician accepts.
+      requestBody:
+        $ref: '#/components/requestBodies/OrderId'
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: '#/components/responses/RuleError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/request_decline:
+    post:
+      tags: [Technician]
+      operationId: requestDecline
+      summary: Ask to be removed from an order
+      description: |
+        Allowed when the caller's confirmation is `pending` or `accepted` and the order is
+        `waiting` or `scheduled` (TEC-3, A-6). The reason is required. The company's managers
+        get a `decline_requested` notification.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_order_id, p_reason]
+              properties:
+                p_order_id:
+                  type: string
+                  format: uuid
+                p_reason:
+                  type: string
+                  minLength: 1
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: '#/components/responses/RuleError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/start_work:
+    post:
+      tags: [Technician]
+      operationId: startWork
+      summary: Start work on an order
+      description: |
+        Allowed when the caller has accepted, has not started, and the order is `scheduled` or
+        `in_progress` (TEC-7, A-4). The first start moves the order to `in_progress`. Raises
+        `clock_already_running` or `break_already_open`, because a technician runs one clock at
+        a time (A-5).
+      requestBody:
+        $ref: '#/components/requestBodies/OrderId'
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: '#/components/responses/RuleError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/finish_work:
+    post:
+      tags: [Technician]
+      operationId: finishWork
+      summary: Finish my work on an order
+      description: |
+        Ends any open break and saves the caller's work time (TEC-7). The order becomes
+        `completed` when everyone has finished and a signature or reason exists. If the
+        returned status is still `in_progress` and everyone has finished, the app asks for the
+        signature.
+      requestBody:
+        $ref: '#/components/requestBodies/OrderId'
+      responses:
+        '200':
+          description: The order's status after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderStatus'
+        '400':
+          $ref: '#/components/responses/RuleError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/start_break:
+    post:
+      tags: [Technician]
+      operationId: startBreak
+      summary: Start a break
+      description: |
+        Works with or without an order running (TEC-8). A running clock pauses and is linked to
+        the break. Raises `break_already_open`.
+      requestBody:
+        $ref: '#/components/requestBodies/NoArguments'
+      responses:
+        '200':
+          description: The new break's ID.
+          content:
+            application/json:
+              schema:
+                type: string
+                format: uuid
+        '400':
+          $ref: '#/components/responses/RuleError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/end_break:
+    post:
+      tags: [Technician]
+      operationId: endBreak
+      summary: End the open break
+      description: Ends the break. A paused order's clock runs again.
+      requestBody:
+        $ref: '#/components/requestBodies/NoArguments'
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: '#/components/responses/RuleError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/set_checklist_item:
+    post:
+      tags: [Technician]
+      operationId: setChecklistItem
+      summary: Tick or untick a checklist item
+      description: Allowed while the order is `in_progress` (TEC-9). The checklist is locked once the order is `completed`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_item_id, p_done]
+              properties:
+                p_item_id:
+                  type: string
+                  format: uuid
+                p_done:
+                  type: boolean
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: '#/components/responses/RuleError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/set_my_comment:
+    post:
+      tags: [Technician]
+      operationId: setMyComment
+      summary: Save my comment on an order
+      description: |
+        Allowed while the order is `in_progress`, and for 1 hour after it is `completed`
+        (TEC-11, TEC-19). Raises `correction_window_closed` after that.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_order_id, p_comment]
+              properties:
+                p_order_id:
+                  type: string
+                  format: uuid
+                p_comment:
+                  type: string
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: '#/components/responses/RuleError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/add_order_photo:
+    post:
+      tags: [Technician]
+      operationId: addOrderPhoto
+      summary: Record an uploaded photo
+      description: |
+        Call after uploading the file to the `order-photos` bucket (TEC-10). Checks that the
+        path belongs to this order and the file exists, then takes a free slot. Raises
+        `photo_limit_reached` for a fourth photo, even when two technicians upload at once
+        (AC-11). In that case, remove the uploaded file.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_order_id, p_storage_path]
+              properties:
+                p_order_id:
+                  type: string
+                  format: uuid
+                p_storage_path:
+                  type: string
+                  description: '`{company_id}/{work_order_id}/{uuid}.{ext}`'
+      responses:
+        '200':
+          description: The new photo's ID.
+          content:
+            application/json:
+              schema:
+                type: string
+                format: uuid
+        '400':
+          $ref: '#/components/responses/RuleError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/remove_order_photo:
+    post:
+      tags: [Technician]
+      operationId: removeOrderPhoto
+      summary: Remove a photo
+      description: |
+        Deletes the photo's row and returns its path, so the app can then remove the file from
+        Storage. Any technician on the order can do this while field edits are open.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_photo_id]
+              properties:
+                p_photo_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: The storage path of the removed photo.
+          content:
+            application/json:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/RuleError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/record_signature:
+    post:
+      tags: [Technician]
+      operationId: recordSignature
+      summary: Record the client's signature
+      description: |
+        Call after uploading the PNG to the `order-signatures` bucket (TEC-12). Inserts or
+        replaces the order's signature with the signer's name, and may complete the order.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_order_id, p_storage_path, p_signer_name]
+              properties:
+                p_order_id:
+                  type: string
+                  format: uuid
+                p_storage_path:
+                  type: string
+                p_signer_name:
+                  type: string
+                  minLength: 1
+      responses:
+        '200':
+          description: The old signature's path to remove from Storage, or null.
+          content:
+            application/json:
+              schema:
+                type: [string, 'null']
+        '400':
+          $ref: '#/components/responses/RuleError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/record_no_signature:
+    post:
+      tags: [Technician]
+      operationId: recordNoSignature
+      summary: Record why there is no signature
+      description: |
+        Same as `record_signature`, with a reason instead of a signature (TEC-12). A manager of
+        the company can also call it on an `in_progress` order where everyone has finished, so
+        that an order never stays stuck.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_order_id, p_reason]
+              properties:
+                p_order_id:
+                  type: string
+                  format: uuid
+                p_reason:
+                  type: string
+                  minLength: 1
+      responses:
+        '200':
+          description: The old signature's path to remove from Storage, or null.
+          content:
+            application/json:
+              schema:
+                type: [string, 'null']
+        '400':
+          $ref: '#/components/responses/RuleError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/get_order_team:
+    post:
+      tags: [Technician]
+      operationId: getOrderTeam
+      summary: Names of the other technicians on an order
+      description: Returns names only, and only to a technician assigned to the order (TEC-18).
+      requestBody:
+        $ref: '#/components/requestBodies/OrderId'
+      responses:
+        '200':
+          description: The technicians on the order.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OrderTeamMember'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/get_my_statistics:
+    post:
+      tags: [Technician]
+      operationId: getMyStatistics
+      summary: My statistics for a period
+      description: |
+        Completed orders, work time, and average time per order, using the caller's own finish
+        time in the range (TEC-13). The count and average cover `completed` orders only.
+      requestBody:
+        $ref: '#/components/requestBodies/TimeRange'
+      responses:
+        '200':
+          description: One row.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MyStatistics'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/get_my_weekly_completed:
+    post:
+      tags: [Technician]
+      operationId: getMyWeeklyCompleted
+      summary: My completed orders per week
+      description: Monday-based weeks in Ljubljana time, for the weekly chart (TEC-13).
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                p_weeks:
+                  type: integer
+                  default: 12
+      responses:
+        '200':
+          description: One row per week.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WeeklyCompleted'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  # ---------------------------------------------------------------------------
+  # Edge Functions
+  # ---------------------------------------------------------------------------
+  /functions/v1/create-company:
+    post:
+      tags: [Accounts]
+      operationId: createCompany
+      summary: Create a company with its first managers
+      description: |
+        System administrator only (ADM-2). Creates the company and up to 3 manager accounts,
+        each with a generated temporary password that must be changed at first sign-in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCompanyBody'
+      responses:
+        '200':
+          description: The company and the managers' sign-in details, shown once.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [company_id, company_code, credentials]
+                properties:
+                  company_id:
+                    type: string
+                    format: uuid
+                  company_code:
+                    type: [string, 'null']
+                    examples: [CMP-00001]
+                  credentials:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AccountCredentials'
+        '400':
+          $ref: '#/components/responses/FunctionBadRequest'
+        '401':
+          $ref: '#/components/responses/FunctionUnauthorized'
+        '403':
+          $ref: '#/components/responses/FunctionForbidden'
+        '409':
+          $ref: '#/components/responses/FunctionConflict'
+        '500':
+          $ref: '#/components/responses/FunctionServerError'
+  /functions/v1/create-account:
+    post:
+      tags: [Accounts]
+      operationId: createAccount
+      summary: Add a manager or a technician
+      description: |
+        The system administrator adds a manager to a company (ADM-3). A manager adds a technician
+        to their own company (MGR-12). The account gets a generated temporary password.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/CreateManagerBody'
+                - $ref: '#/components/schemas/CreateTechnicianBody'
+              discriminator:
+                propertyName: role
+                mapping:
+                  manager: '#/components/schemas/CreateManagerBody'
+                  technician: '#/components/schemas/CreateTechnicianBody'
+      responses:
+        '200':
+          description: The new account's sign-in details, shown once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountCredentials'
+        '400':
+          $ref: '#/components/responses/FunctionBadRequest'
+        '401':
+          $ref: '#/components/responses/FunctionUnauthorized'
+        '403':
+          $ref: '#/components/responses/FunctionForbidden'
+        '404':
+          $ref: '#/components/responses/FunctionNotFound'
+        '409':
+          $ref: '#/components/responses/FunctionConflict'
+        '500':
+          $ref: '#/components/responses/FunctionServerError'
+  /functions/v1/reset-password:
+    post:
+      tags: [Accounts]
+      operationId: resetPassword
+      summary: Give an account a new temporary password
+      description: |
+        The system administrator resets a manager's password (ADM-4). A manager resets a
+        technician of their own company (MGR-13). The user must change it at the next sign-in.
+      requestBody:
+        $ref: '#/components/requestBodies/UserId'
+      responses:
+        '200':
+          description: The new temporary password, shown once.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountCredentials'
+        '400':
+          $ref: '#/components/responses/FunctionBadRequest'
+        '401':
+          $ref: '#/components/responses/FunctionUnauthorized'
+        '403':
+          $ref: '#/components/responses/FunctionForbidden'
+        '500':
+          $ref: '#/components/responses/FunctionServerError'
+  /functions/v1/deactivate-account:
+    post:
+      tags: [Accounts]
+      operationId: deactivateAccount
+      summary: Deactivate an account
+      description: |
+        The system administrator deactivates a manager (ADM-4). A manager deactivates a
+        technician of their own company (MGR-13). Data access stops at once, sign-in is
+        blocked, and history stays. A technician with open orders fails with
+        `open_orders_exist` (AC-17). If blocking sign-in fails, the call returns `ban_failed`
+        and can be repeated.
+      requestBody:
+        $ref: '#/components/requestBodies/UserId'
+      responses:
+        '200':
+          description: The deactivated account.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user_id]
+                properties:
+                  user_id:
+                    type: string
+                    format: uuid
+        '400':
+          $ref: '#/components/responses/FunctionBadRequest'
+        '401':
+          $ref: '#/components/responses/FunctionUnauthorized'
+        '403':
+          $ref: '#/components/responses/FunctionForbidden'
+        '409':
+          $ref: '#/components/responses/FunctionConflict'
+        '500':
+          $ref: '#/components/responses/FunctionServerError'
+        '502':
+          $ref: '#/components/responses/FunctionBadGateway'
+  /functions/v1/change-password:
+    post:
+      tags: [Accounts]
+      operationId: changePassword
+      summary: Replace the temporary password
+      description: |
+        Used at the first sign-in with a temporary password (AC-3). The caller sets a new
+        password, 8 to 72 characters. The temporary password itself is refused
+        (`same_password`). Other sessions of the user end, and this one continues.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [password]
+              properties:
+                password:
+                  type: string
+                  minLength: 8
+                  maxLength: 72
+      responses:
+        '200':
+          description: The password was changed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user_id]
+                properties:
+                  user_id:
+                    type: string
+                    format: uuid
+        '400':
+          $ref: '#/components/responses/FunctionBadRequest'
+        '401':
+          $ref: '#/components/responses/FunctionUnauthorized'
+        '403':
+          $ref: '#/components/responses/FunctionForbidden'
+        '422':
+          $ref: '#/components/responses/FunctionUnprocessable'
+        '500':
+          $ref: '#/components/responses/FunctionServerError'
+  /functions/v1/change-email:
+    post:
+      tags: [Accounts]
+      operationId: changeEmail
+      summary: Change my email
+      description: |
+        Any signed-in user changes their own email after entering their current password
+        (AC-20). It takes effect at once, with no verification email, because Workdeck has no
+        email provider. Fails with `wrong_password`, `email_exists`, `same_email`, or
+        `rate_limited`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, current_password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+                current_password:
+                  type: string
+                  minLength: 1
+                  maxLength: 72
+      responses:
+        '200':
+          description: The new email.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [email]
+                properties:
+                  email:
+                    type: string
+                    format: email
+        '400':
+          $ref: '#/components/responses/FunctionBadRequest'
+        '401':
+          $ref: '#/components/responses/FunctionUnauthorized'
+        '403':
+          $ref: '#/components/responses/FunctionForbidden'
+        '409':
+          $ref: '#/components/responses/FunctionConflict'
+        '422':
+          $ref: '#/components/responses/FunctionUnprocessable'
+        '429':
+          $ref: '#/components/responses/FunctionRateLimited'
+        '500':
+          $ref: '#/components/responses/FunctionServerError'
+
+  # ---------------------------------------------------------------------------
+  # Files
+  # ---------------------------------------------------------------------------
+  /storage/v1/object/{bucket}/{objectPath}:
+    post:
+      tags: [Files]
+      operationId: uploadOrderFile
+      summary: Upload a photo or signature
+      description: |
+        `objectPath` is `{company_id}/{work_order_id}/{uuid}.{ext}`, with its slashes. Files are
+        write-once: upload with `x-upsert: false`, then record the file with `add_order_photo`
+        or `record_signature`. The upload is allowed only to a technician assigned to the
+        order while field edits are open, and a fourth photo is refused. Photos are JPEG, PNG,
+        or WebP up to 10 MB. Signatures are PNG up to 1 MB.
+      parameters:
+        - $ref: '#/components/parameters/Bucket'
+        - $ref: '#/components/parameters/ObjectPath'
+        - name: x-upsert
+          in: header
+          schema:
+            type: string
+            enum: ['false']
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              contentMediaType: image/jpeg
+          image/png:
+            schema:
+              type: string
+              contentMediaType: image/png
+          image/webp:
+            schema:
+              type: string
+              contentMediaType: image/webp
+      responses:
+        '200':
+          description: The file was stored.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  Key:
+                    type: string
+                    description: The bucket and path of the stored file.
+        '400':
+          $ref: '#/components/responses/StorageError'
+        '403':
+          $ref: '#/components/responses/StorageError'
+  /storage/v1/object/{bucket}:
+    delete:
+      tags: [Files]
+      operationId: removeOrderFiles
+      summary: Remove photos or signatures
+      description: |
+        Removes files that no row points to any more, for example the path returned by
+        `remove_order_photo`, or an old signature returned by `record_signature`.
+      parameters:
+        - $ref: '#/components/parameters/Bucket'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prefixes]
+              properties:
+                prefixes:
+                  type: array
+                  description: The object paths to remove.
+                  items:
+                    type: string
+      responses:
+        '200':
+          description: The removed files.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    name:
+                      type: string
+        '400':
+          $ref: '#/components/responses/StorageError'
+  /storage/v1/object/sign/{bucket}/{objectPath}:
+    post:
+      tags: [Files]
+      operationId: signOrderFileUrl
+      summary: Get a short-lived link to a photo or signature
+      description: Both buckets are private. Managers of the company and technicians assigned to the order can get a signed URL.
+      parameters:
+        - $ref: '#/components/parameters/Bucket'
+        - $ref: '#/components/parameters/ObjectPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expiresIn]
+              properties:
+                expiresIn:
+                  type: integer
+                  description: Seconds until the link expires.
+      responses:
+        '200':
+          description: The signed URL, relative to `/storage/v1`.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  signedURL:
+                    type: string
+        '400':
+          $ref: '#/components/responses/StorageError'
+
+components:
+  securitySchemes:
+    apiKey:
+      type: apiKey
+      in: header
+      name: apikey
+      description: The project's publishable key (`sb_publishable_...`). Safe to ship in the apps.
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: The signed-in user's access token from `POST /auth/v1/token`.
+
+  parameters:
+    Select:
+      name: select
+      in: query
+      description: Columns to return, and related rows to embed. Defaults to every column.
+      schema:
+        type: string
+      example: id,order_code,job_title,status
+    Order:
+      name: order
+      in: query
+      description: Sort order as `column.asc` or `column.desc`, comma-separated.
+      schema:
+        type: string
+      example: scheduled_start.desc
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+    Offset:
+      name: offset
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+    Filters:
+      name: filters
+      in: query
+      description: |
+        Any column as `column=operator.value`, for example `status=eq.waiting`,
+        `scheduled_start=gte.2026-11-30T00:00:00Z`, or `deactivated_at=is.null`.
+        Operators include `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in`, and `is`.
+      style: form
+      explode: true
+      schema:
+        type: object
+        additionalProperties:
+          type: string
+    Bucket:
+      name: bucket
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [order-photos, order-signatures]
+    ObjectPath:
+      name: objectPath
+      in: path
+      required: true
+      description: '`{company_id}/{work_order_id}/{uuid}.{ext}`'
+      schema:
+        type: string
+
+  requestBodies:
+    NoArguments:
+      required: false
+      content:
+        application/json:
+          schema:
+            type: object
+    OrderId:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [p_order_id]
+            properties:
+              p_order_id:
+                type: string
+                format: uuid
+    TimeRange:
+      required: true
+      description: A half-open range, `p_from` included and `p_to` excluded, calculated in Ljubljana time.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [p_from, p_to]
+            properties:
+              p_from:
+                type: string
+                format: date-time
+              p_to:
+                type: string
+                format: date-time
+    UserId:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [user_id]
+            properties:
+              user_id:
+                type: string
+                format: uuid
+
+  responses:
+    Done:
+      description: Done. A function that returns nothing sends no body.
+    Unauthorized:
+      description: The access token is missing, expired, or not valid.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PostgrestError'
+    RuleError:
+      description: |
+        A business rule failed. `message` holds a stable code, for example `not_authorized`,
+        `order_not_found`, `invalid_order_state`, `invalid_input`, `invalid_technician`,
+        `clock_already_running`, `break_already_open`, `photo_limit_reached`,
+        `correction_window_closed`, `company_not_found`, or `invalid_time`.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/PostgrestError'
+    FunctionBadRequest:
+      description: The body is not valid (`invalid_input`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/FunctionError'
+    FunctionUnauthorized:
+      description: The access token is missing or not valid. The Edge Function gateway rejects the call.
+      content:
+        application/json:
+          schema:
+            type: object
+    FunctionForbidden:
+      description: The caller may not do this (`not_authorized`), or the current password is wrong (`wrong_password`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/FunctionError'
+    FunctionNotFound:
+      description: The company does not exist (`company_not_found`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/FunctionError'
+    FunctionConflict:
+      description: '`email_exists`, `manager_limit_reached` (at most 3 active managers), or `open_orders_exist`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/FunctionError'
+    FunctionUnprocessable:
+      description: '`same_password`, `weak_password`, or `same_email`.'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/FunctionError'
+    FunctionRateLimited:
+      description: Too many attempts (`rate_limited`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/FunctionError'
+    FunctionServerError:
+      description: Something went wrong (`unexpected`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/FunctionError'
+    FunctionBadGateway:
+      description: The account was deactivated, but blocking its sign-in failed (`ban_failed`). Call again.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/FunctionError'
+    StorageError:
+      description: The file was refused, for example no access to the order, the photo limit, or a wrong file type.
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              statusCode:
+                type: string
+              error:
+                type: string
+              message:
+                type: string
+
+  schemas:
+    # --- Errors ---------------------------------------------------------------
+    PostgrestError:
+      type: object
+      description: The error body of the Data API.
+      properties:
+        code:
+          type: string
+          description: The PostgreSQL SQLSTATE, for example `P0001` for a business rule.
+          examples: [P0001]
+        message:
+          type: string
+          description: For a business rule, the stable error code.
+          examples: [invalid_order_state]
+        details:
+          type: [string, 'null']
+        hint:
+          type: [string, 'null']
+    FunctionError:
+      type: object
+      description: The error body of an Edge Function.
+      required: [code]
+      properties:
+        code:
+          type: string
+          examples: [not_authorized]
+        email:
+          type: string
+          description: Included with `email_exists`.
+    AuthError:
+      type: object
+      properties:
+        code:
+          type: integer
+        error_code:
+          type: string
+          examples: [invalid_credentials]
+        msg:
+          type: string
+
+    # --- Auth -----------------------------------------------------------------
+    PasswordGrant:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+    RefreshTokenGrant:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+    Session:
+      type: object
+      properties:
+        access_token:
+          type: string
+          description: 'The JWT to send in the `Authorization: Bearer` header.'
+        token_type:
+          type: string
+          examples: [bearer]
+        expires_in:
+          type: integer
+        expires_at:
+          type: integer
+        refresh_token:
+          type: string
+        user:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            email:
+              type: string
+              format: email
+
+    # --- Enums (from the database) --------------------------------------------
+    AppRole:
+      type: string
+      enum: [system_admin, manager, technician]
+    OrderStatus:
+      type: string
+      enum: [new, waiting, scheduled, in_progress, completed, cancelled]
+    OrderPriority:
+      type: string
+      enum: [urgent, high, normal, low]
+    OrderCategory:
+      type: string
+      enum: [service, installation, breakdown, inspection, administration]
+    ConfirmationState:
+      type: string
+      enum: [pending, accepted, decline_requested]
+    WorkState:
+      type: string
+      enum: [not_started, working, on_break, finished]
+    DeclineStatus:
+      type: string
+      enum: [pending, approved, rejected]
+    GeocodeStatus:
+      type: string
+      enum: [pending, found, not_found]
+    AvailabilityState:
+      type: string
+      enum: [on_site, on_break, available]
+    NotificationType:
+      type: string
+      enum: [order_assigned, order_edited, order_cancelled, decline_requested, decline_approved, decline_rejected]
+    ActivityAction:
+      type: string
+      enum: [company_created, company_updated, user_created, user_deactivated, password_reset, password_changed, signed_in]
+    Weekday:
+      type: integer
+      minimum: 1
+      maximum: 7
+      description: ISO weekday, 1 is Monday.
+
+    # --- Tables ---------------------------------------------------------------
+    Company:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        company_number:
+          type: integer
+        company_code:
+          type: string
+          examples: [CMP-00001]
+        name:
+          type: string
+        industry:
+          type: string
+        country_code:
+          type: string
+          examples: [SI]
+        city:
+          type: string
+        address:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+          format: email
+        working_days:
+          type: [array, 'null']
+          items:
+            $ref: '#/components/schemas/Weekday'
+        work_start:
+          type: [string, 'null']
+          examples: ['08:00:00']
+        work_end:
+          type: [string, 'null']
+          examples: ['16:00:00']
+        next_order_number:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    Profile:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        company_id:
+          type: [string, 'null']
+          format: uuid
+          description: Null only for the system administrator.
+        role:
+          $ref: '#/components/schemas/AppRole'
+        full_name:
+          type: string
+        email:
+          type: string
+          format: email
+        phone:
+          type: [string, 'null']
+        specializations:
+          type: [array, 'null']
+          description: Technicians only, 1 to 3.
+          items:
+            type: string
+        must_change_password:
+          type: boolean
+        deactivated_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    WorkOrder:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        company_id:
+          type: string
+          format: uuid
+        order_number:
+          type: integer
+        order_code:
+          type: string
+          examples: [WO-00042]
+        job_title:
+          type: string
+        client_name:
+          type: string
+        client_address:
+          type: string
+        contact_number:
+          type: string
+        description:
+          type: [string, 'null']
+        priority:
+          $ref: '#/components/schemas/OrderPriority'
+        category:
+          $ref: '#/components/schemas/OrderCategory'
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        scheduled_start:
+          type: string
+          format: date-time
+        scheduled_end:
+          type: string
+          format: date-time
+        estimated_minutes:
+          type: integer
+        latitude:
+          type: [number, 'null']
+        longitude:
+          type: [number, 'null']
+        geocode_status:
+          $ref: '#/components/schemas/GeocodeStatus'
+        geocoded_at:
+          type: [string, 'null']
+          format: date-time
+        started_at:
+          type: [string, 'null']
+          format: date-time
+          description: The first start by anyone.
+        finished_at:
+          type: [string, 'null']
+          format: date-time
+          description: The last finish by anyone.
+        duration_seconds:
+          type: [integer, 'null']
+        completed_at:
+          type: [string, 'null']
+          format: date-time
+        corrections_until:
+          type: [string, 'null']
+          format: date-time
+          description: One hour after `completed_at`. Technicians can correct field data until then.
+        cancelled_at:
+          type: [string, 'null']
+          format: date-time
+        cancelled_by:
+          type: [string, 'null']
+          format: uuid
+        created_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    OrderTechnician:
+      type: object
+      properties:
+        work_order_id:
+          type: string
+          format: uuid
+        technician_id:
+          type: string
+          format: uuid
+        company_id:
+          type: string
+          format: uuid
+        confirmation:
+          $ref: '#/components/schemas/ConfirmationState'
+        confirmed_at:
+          type: [string, 'null']
+          format: date-time
+        work_state:
+          $ref: '#/components/schemas/WorkState'
+        started_at:
+          type: [string, 'null']
+          format: date-time
+        started_by:
+          type: [string, 'null']
+          format: uuid
+          description: Differs from `technician_id` when a manager entered the time.
+        finished_at:
+          type: [string, 'null']
+          format: date-time
+        finished_by:
+          type: [string, 'null']
+          format: uuid
+        work_seconds:
+          type: [integer, 'null']
+          description: Personal work time, saved at finish.
+        comment:
+          type: [string, 'null']
+        comment_updated_at:
+          type: [string, 'null']
+          format: date-time
+        assigned_at:
+          type: string
+          format: date-time
+    OrderChecklistItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        company_id:
+          type: string
+          format: uuid
+        work_order_id:
+          type: string
+          format: uuid
+        position:
+          type: integer
+        label:
+          type: string
+        done_at:
+          type: [string, 'null']
+          format: date-time
+        done_by:
+          type: [string, 'null']
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    OrderPhoto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        company_id:
+          type: string
+          format: uuid
+        work_order_id:
+          type: string
+          format: uuid
+        slot:
+          type: integer
+          minimum: 1
+          maximum: 3
+        storage_path:
+          type: string
+        uploaded_by:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    OrderSignature:
+      type: object
+      description: Either a signature with a signer's name, or a reason. Never both.
+      properties:
+        work_order_id:
+          type: string
+          format: uuid
+        company_id:
+          type: string
+          format: uuid
+        storage_path:
+          type: [string, 'null']
+        signer_name:
+          type: [string, 'null']
+        no_signature_reason:
+          type: [string, 'null']
+        recorded_by:
+          type: string
+          format: uuid
+        recorded_at:
+          type: string
+          format: date-time
+    OrderDeclineRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        company_id:
+          type: string
+          format: uuid
+        work_order_id:
+          type: string
+          format: uuid
+        technician_id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+        status:
+          $ref: '#/components/schemas/DeclineStatus'
+        decided_by:
+          type: [string, 'null']
+          format: uuid
+        decided_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    TechnicianBreak:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        company_id:
+          type: string
+          format: uuid
+        technician_id:
+          type: string
+          format: uuid
+        work_order_id:
+          type: [string, 'null']
+          format: uuid
+          description: The order that was running when the break started, if any.
+        started_at:
+          type: string
+          format: date-time
+        ended_at:
+          type: [string, 'null']
+          format: date-time
+    Notification:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        company_id:
+          type: string
+          format: uuid
+        recipient_id:
+          type: string
+          format: uuid
+        work_order_id:
+          type: string
+          format: uuid
+        type:
+          $ref: '#/components/schemas/NotificationType'
+        title:
+          type: string
+        body:
+          type: string
+        read_at:
+          type: [string, 'null']
+          format: date-time
+        push_sent_at:
+          type: [string, 'null']
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+    ActivityLog:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        action:
+          $ref: '#/components/schemas/ActivityAction'
+        actor_id:
+          type: [string, 'null']
+          format: uuid
+        actor_name:
+          type: string
+        actor_role:
+          $ref: '#/components/schemas/AppRole'
+        company_id:
+          type: [string, 'null']
+          format: uuid
+        company_name:
+          type: [string, 'null']
+        company_code:
+          type: [string, 'null']
+        target_user_id:
+          type: [string, 'null']
+          format: uuid
+        target_name:
+          type: [string, 'null']
+        target_role:
+          anyOf:
+            - $ref: '#/components/schemas/AppRole'
+            - type: 'null'
+        details:
+          type: object
+        created_at:
+          type: string
+          format: date-time
+    TechnicianAvailability:
+      type: object
+      properties:
+        technician_id:
+          type: string
+          format: uuid
+        company_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        availability:
+          $ref: '#/components/schemas/AvailabilityState'
+
+    # --- Function inputs ------------------------------------------------------
+    WorkOrderFields:
+      type: object
+      required:
+        - p_job_title
+        - p_client_name
+        - p_client_address
+        - p_contact_number
+        - p_description
+        - p_priority
+        - p_category
+        - p_scheduled_start
+        - p_estimated_minutes
+      properties:
+        p_job_title:
+          type: string
+          minLength: 1
+        p_client_name:
+          type: string
+          minLength: 1
+        p_client_address:
+          type: string
+          minLength: 1
+        p_contact_number:
+          type: string
+          description: Digits, spaces, and `+ - / ( )`, with 6 to 15 digits.
+        p_description:
+          type: [string, 'null']
+        p_priority:
+          $ref: '#/components/schemas/OrderPriority'
+        p_category:
+          $ref: '#/components/schemas/OrderCategory'
+        p_scheduled_start:
+          type: string
+          format: date-time
+        p_estimated_minutes:
+          type: integer
+          minimum: 15
+          maximum: 480
+    CreateWorkOrderBody:
+      allOf:
+        - $ref: '#/components/schemas/WorkOrderFields'
+        - type: object
+          properties:
+            p_technician_ids:
+              type: array
+              default: []
+              items:
+                type: string
+                format: uuid
+            p_checklist:
+              type: array
+              default: []
+              items:
+                type: string
+    UpdateWorkOrderBody:
+      allOf:
+        - type: object
+          required: [p_order_id]
+          properties:
+            p_order_id:
+              type: string
+              format: uuid
+        - $ref: '#/components/schemas/WorkOrderFields'
+    UpdateCompanyBody:
+      type: object
+      required: [p_company_id, p_name, p_industry, p_country_code, p_city, p_address, p_phone, p_email]
+      properties:
+        p_company_id:
+          type: string
+          format: uuid
+        p_name:
+          type: string
+        p_industry:
+          type: string
+        p_country_code:
+          type: string
+          pattern: '^[A-Z]{2}$'
+        p_city:
+          type: string
+        p_address:
+          type: string
+        p_phone:
+          type: string
+          description: International format, for example +38640123456.
+        p_email:
+          type: string
+          format: email
+        p_working_days:
+          type: [array, 'null']
+          items:
+            $ref: '#/components/schemas/Weekday'
+        p_work_start:
+          type: [string, 'null']
+          examples: ['08:00']
+        p_work_end:
+          type: [string, 'null']
+          examples: ['16:00']
+    ManagerInput:
+      type: object
+      required: [full_name, email]
+      properties:
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        phone:
+          type: [string, 'null']
+          description: International format, for example +38640123456.
+    CreateCompanyBody:
+      type: object
+      required: [name, industry, country_code, city, address, phone, email]
+      properties:
+        name:
+          type: string
+          maxLength: 200
+        industry:
+          type: string
+          maxLength: 100
+        country_code:
+          type: string
+          pattern: '^[A-Za-z]{2}$'
+        city:
+          type: string
+          maxLength: 100
+        address:
+          type: string
+          maxLength: 200
+        phone:
+          type: string
+          description: International format, for example +38640123456.
+        email:
+          type: string
+          format: email
+        working_days:
+          type: [array, 'null']
+          items:
+            $ref: '#/components/schemas/Weekday'
+        work_start:
+          type: [string, 'null']
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          description: Set together with `work_end`, and earlier than it.
+        work_end:
+          type: [string, 'null']
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+        managers:
+          type: array
+          maxItems: 3
+          default: []
+          description: Each manager needs a different email.
+          items:
+            $ref: '#/components/schemas/ManagerInput'
+    CreateManagerBody:
+      allOf:
+        - $ref: '#/components/schemas/ManagerInput'
+        - type: object
+          required: [role, company_id]
+          properties:
+            role:
+              type: string
+              const: manager
+            company_id:
+              type: string
+              format: uuid
+    CreateTechnicianBody:
+      allOf:
+        - $ref: '#/components/schemas/ManagerInput'
+        - type: object
+          required: [role, company_id, specializations]
+          properties:
+            role:
+              type: string
+              const: technician
+            company_id:
+              type: string
+              format: uuid
+            specializations:
+              type: array
+              minItems: 1
+              maxItems: 3
+              description: Unique, ignoring letter case.
+              items:
+                type: string
+                maxLength: 50
+    AccountCredentials:
+      type: object
+      description: Sign-in details for a new or reset account. The temporary password is shown only in this response.
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        full_name:
+          type: [string, 'null']
+        email:
+          type: [string, 'null']
+          format: email
+        password:
+          type: string
+          description: The generated temporary password.
+
+    # --- Function results -----------------------------------------------------
+    AdminOverview:
+      type: object
+      properties:
+        company_count:
+          type: integer
+        manager_count:
+          type: integer
+        technician_count:
+          type: integer
+    AdminCompanyRow:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        company_code:
+          type: string
+        name:
+          type: string
+        industry:
+          type: string
+        country_code:
+          type: string
+        city:
+          type: string
+        address:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+        working_days:
+          type: [array, 'null']
+          items:
+            $ref: '#/components/schemas/Weekday'
+        work_start:
+          type: [string, 'null']
+        work_end:
+          type: [string, 'null']
+        created_at:
+          type: string
+          format: date-time
+        manager_count:
+          type: integer
+        manager_names:
+          type: array
+          items:
+            type: string
+        technician_count:
+          type: integer
+    WorkOrderListRow:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        order_code:
+          type: string
+        job_title:
+          type: string
+        client_name:
+          type: string
+        client_address:
+          type: string
+        scheduled_start:
+          type: string
+          format: date-time
+        scheduled_end:
+          type: string
+          format: date-time
+        estimated_minutes:
+          type: integer
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        priority:
+          $ref: '#/components/schemas/OrderPriority'
+        category:
+          $ref: '#/components/schemas/OrderCategory'
+        technician_names:
+          type: array
+          items:
+            type: string
+        total_count:
+          type: integer
+    WorkOrderCount:
+      type: object
+      properties:
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        order_count:
+          type: integer
+    ManagerDashboard:
+      type: object
+      properties:
+        urgent_open:
+          type: integer
+        active:
+          type: integer
+        completed:
+          type: integer
+        average_duration_seconds:
+          type: [integer, 'null']
+    DailyCompleted:
+      type: object
+      properties:
+        day:
+          type: string
+          format: date
+        completed_orders:
+          type: integer
+        average_duration_seconds:
+          type: [integer, 'null']
+    ScheduleConflict:
+      type: object
+      properties:
+        technician_id:
+          type: string
+          format: uuid
+        work_order_id:
+          type: string
+          format: uuid
+        order_code:
+          type: string
+        job_title:
+          type: string
+        scheduled_start:
+          type: string
+          format: date-time
+        scheduled_end:
+          type: string
+          format: date-time
+    TeamTechnician:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        email:
+          type: string
+        phone:
+          type: [string, 'null']
+        specializations:
+          type: array
+          items:
+            type: string
+        availability:
+          $ref: '#/components/schemas/AvailabilityState'
+        today_orders:
+          type: integer
+        today_in_progress:
+          type: integer
+        total_count:
+          type: integer
+    TechnicianStats:
+      type: object
+      properties:
+        today_orders:
+          type: integer
+        today_in_progress:
+          type: integer
+        month_completed:
+          type: integer
+        month_work_seconds:
+          type: integer
+        month_average_work_seconds:
+          type: [integer, 'null']
+    TechnicianDailyActivity:
+      type: object
+      properties:
+        day:
+          type: string
+          format: date
+        completed_orders:
+          type: integer
+        work_seconds:
+          type: integer
+    TechnicianOrderRow:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        order_code:
+          type: string
+        job_title:
+          type: string
+        client_name:
+          type: string
+        scheduled_start:
+          type: string
+          format: date-time
+        scheduled_end:
+          type: string
+          format: date-time
+        estimated_minutes:
+          type: integer
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        priority:
+          $ref: '#/components/schemas/OrderPriority'
+        category:
+          $ref: '#/components/schemas/OrderCategory'
+        confirmation:
+          $ref: '#/components/schemas/ConfirmationState'
+        work_state:
+          $ref: '#/components/schemas/WorkState'
+        assigned_at:
+          type: string
+          format: date-time
+        total_count:
+          type: integer
+    OrderTeamMember:
+      type: object
+      properties:
+        technician_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+    MyStatistics:
+      type: object
+      properties:
+        completed_orders:
+          type: integer
+        work_seconds:
+          type: integer
+        average_work_seconds:
+          type: [integer, 'null']
+    WeeklyCompleted:
+      type: object
+      properties:
+        week_start:
+          type: string
+          format: date
+        completed_orders:
+          type: integer
+    CalendarEntry:
+      type: object
+      description: One order and technician pair on the manager calendar.
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The work order's ID.
+        order_code:
+          type: string
+        job_title:
+          type: string
+        client_name:
+          type: string
+        client_address:
+          type: string
+        category:
+          $ref: '#/components/schemas/OrderCategory'
+        priority:
+          $ref: '#/components/schemas/OrderPriority'
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        scheduled_start:
+          type: string
+          format: date-time
+        scheduled_end:
+          type: string
+          format: date-time
+        estimated_minutes:
+          type: integer
+        technician_id:
+          type: string
+          format: uuid
+        confirmation:
+          $ref: '#/components/schemas/ConfirmationState'
+        work_state:
+          $ref: '#/components/schemas/WorkState'
+        started_at:
+          type: [string, 'null']
+          format: date-time
+          description: This technician's own start.
+        finished_at:
+          type: [string, 'null']
+          format: date-time
+          description: This technician's own finish.
+        entered_by_manager:
+          type: boolean
+          description: True when a manager entered this technician's start or finish time.
+    TechnicianWorkload:
+      type: object
+      properties:
+        technician_id:
+          type: string
+          format: uuid
+        scheduled_minutes:
+          type: integer
+        order_count:
+          type: integer
