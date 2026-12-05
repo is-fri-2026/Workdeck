@@ -11,6 +11,11 @@ export type DayKey = string;
 
 export const WEEKDAY_HEADERS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'] as const;
 
+// The week strip and the month picker's day grid lay out 7 columns, so their text grows with the
+// system font size only up to this factor. Larger text would no longer fit a column on a narrow
+// screen and would break mid-word (Design 5.10).
+export const DAY_COLUMN_MAX_FONT_SCALE = 1.3;
+
 function parts(key: DayKey): [year: number, monthIndex: number, day: number] {
   const [y, m, d] = key.split('-').map(Number);
   return [y!, m! - 1, d!];

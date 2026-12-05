@@ -18,6 +18,9 @@ const DialogClose = DialogPrimitive.Close;
 
 const FullWindowOverlay = Platform.OS === 'ios' ? RNFullWindowOverlay : React.Fragment;
 
+// With the overlay's 8 dp padding (`p-2`), this leaves 16 dp on each side of a dialog.
+const DIALOG_FRAME = { width: '100%', alignItems: 'center', paddingHorizontal: 8 } as const;
+
 function DialogOverlay({
   className,
   children,
@@ -52,7 +55,10 @@ function DialogOverlay({
           entering={FadeIn.duration(200).reduceMotion(ReduceMotion.System)}
           exiting={FadeOut.duration(150).reduceMotion(ReduceMotion.System)}
           as="Pressable">
+          {/* Full width, so the content spans the screen minus 16 dp a side (Design 5.10) instead
+              of shrinking to its widest child: flex-1 rows and buttons have no width of their own. */}
           <NativeOnlyAnimatedView
+            style={DIALOG_FRAME}
             entering={FadeIn.delay(50).reduceMotion(ReduceMotion.System)}
             exiting={FadeOut.duration(150).reduceMotion(ReduceMotion.System)}>
             <>{children}</>
@@ -75,7 +81,7 @@ function DialogContent({
       <DialogOverlay>
         <DialogPrimitive.Content
           className={cn(
-            'bg-background border-border z-50 mx-auto flex w-full max-w-[calc(100%-2rem)] flex-col gap-4 rounded-lg border p-6 shadow-lg shadow-black/5 sm:max-w-lg',
+            'bg-background border-border z-50 mx-auto flex w-full max-w-lg flex-col gap-4 rounded-lg border p-6 shadow-lg shadow-black/5',
             Platform.select({
               web: 'animate-in fade-in-0 zoom-in-95 duration-200',
             }),
@@ -121,7 +127,7 @@ function DialogFooter({ className, ...props }: ViewProps) {
 function DialogTitle({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Title>) {
   return (
     <DialogPrimitive.Title
-      className={cn('text-foreground text-lg font-semibold leading-none', className)}
+      className={cn('text-foreground pr-8 text-lg font-semibold', className)}
       {...props}
     />
   );
@@ -140,6 +146,7 @@ function DialogDescription({
 }
 
 export {
+  DIALOG_FRAME,
   Dialog,
   DialogClose,
   DialogContent,

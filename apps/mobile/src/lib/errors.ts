@@ -27,9 +27,10 @@ export const errorMessages = {
   sameAsCurrentPassword: "Choose a password that's different from your current one.",
   newEmailRequired: 'Enter a new email address.',
   sameEmail: 'This is already your email address.',
-  emailInUse: 'This email is already in use.',
+  emailInUse: 'This email address is already in use.',
   profileLoadFailed: "We couldn't load your details.",
   notificationsLoadFailed: "We couldn't load your notifications.",
+  noAppForLink: 'No app on this phone can open this.',
 } as const;
 
 export type SignOutReason = 'deactivated' | 'not_technician' | 'no_profile';

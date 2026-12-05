@@ -27,6 +27,13 @@ const priorityClasses: Record<Priority, { bg: string; text: string }> = {
   low: { bg: 'bg-priority-low', text: 'text-priority-low-foreground' },
 };
 
+// Card fill and border for an urgent order that still needs work (Design 5.9).
+export function urgentCardClass(priority: Priority, status: Status): string | undefined {
+  return priority === 'urgent' && status !== 'completed'
+    ? 'bg-priority-urgent border-priority-urgent-foreground'
+    : undefined;
+}
+
 export function StatusBadge({ status }: { status: Status }) {
   const c = statusClasses[status];
   return (

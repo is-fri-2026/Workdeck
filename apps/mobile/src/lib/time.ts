@@ -108,6 +108,18 @@ export function formatClock(totalSeconds: number): string {
   return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
 }
 
+/** `1 h 05 min 32 s`, `45 min 10 s`, `32 s` — worked time to the second, for statistics (A-74). */
+export function formatDurationExact(totalSeconds: number): string {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  const hours = Math.floor(s / 3600);
+  const minutes = Math.floor((s % 3600) / 60);
+  const seconds = s % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (hours > 0) return `${hours} h ${pad(minutes)} min ${pad(seconds)} s`;
+  if (minutes > 0) return `${minutes} min ${pad(seconds)} s`;
+  return `${seconds} s`;
+}
+
 /** `2 h 30 min`, `2 h 00 min`, `45 min` — a stored duration. */
 export function formatDuration(totalSeconds: number): string {
   const totalMinutes = Math.max(0, Math.round(totalSeconds / 60));

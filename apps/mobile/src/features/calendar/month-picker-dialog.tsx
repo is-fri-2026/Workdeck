@@ -17,6 +17,7 @@ import { formatMonthYear } from '@/lib/time';
 import { cn } from '@/lib/utils';
 
 import {
+  DAY_COLUMN_MAX_FONT_SCALE,
   dayA11yLabel,
   dayNumber,
   monthAnchor,
@@ -67,7 +68,7 @@ function PickerBody({
 
   const todayButton = (
     <Button variant="outline" className="h-12 flex-1 rounded-lg" onPress={() => onSelect(todayKey)}>
-      <Text className="text-base font-semibold">Today</Text>
+      <Text>Today</Text>
     </Button>
   );
 
@@ -75,7 +76,7 @@ function PickerBody({
     return (
       <>
         <DialogHeader>
-          <DialogTitle className="text-left text-navy">Choose a month</DialogTitle>
+          <DialogTitle>Choose a month</DialogTitle>
         </DialogHeader>
 
         <View className="flex-row items-center justify-between">
@@ -136,15 +137,18 @@ function PickerBody({
   return (
     <>
       <DialogHeader>
-        <DialogTitle className="text-left text-navy" style={TABULAR}>
+        <DialogTitle style={TABULAR}>
           {formatMonthYear(monthAnchor(year, monthIndex))}
         </DialogTitle>
       </DialogHeader>
 
-      <View className="gap-1">
+      <View className="gap-2">
         <View className="flex-row" importantForAccessibility="no-hide-descendants">
           {WEEKDAY_HEADERS.map((label) => (
-            <Text key={label} className="flex-1 text-center text-xs font-medium text-muted-foreground">
+            <Text
+              key={label}
+              maxFontSizeMultiplier={DAY_COLUMN_MAX_FONT_SCALE}
+              className="flex-1 text-center text-xs font-medium text-muted-foreground">
               {label}
             </Text>
           ))}
@@ -177,7 +181,7 @@ function PickerBody({
           accessibilityLabel="Back to months"
           onPress={() => setStep('month')}>
           <Icon as={ChevronLeft} size={18} className="text-navy" />
-          <Text className="text-base font-semibold">Months</Text>
+          <Text>Months</Text>
         </Button>
         {todayButton}
       </DialogFooter>
@@ -235,25 +239,30 @@ function DayCell({
       accessibilityLabel={label}
       accessibilityState={{ selected }}
       onPress={onPress}
-      className={cn(
-        'h-12 flex-1 items-center justify-center gap-0.5 rounded-lg',
-        selected ? 'bg-primary' : 'active:bg-accent',
-        !selected && isToday && 'border border-primary',
-      )}>
-      <Text
-        className={cn(
-          'text-sm font-medium',
-          selected ? 'text-white' : isToday ? 'text-primary' : 'text-navy',
-        )}
-        style={TABULAR}>
-        {dayNumber(day)}
-      </Text>
+      className="h-12 flex-1 items-center justify-center gap-0.5 px-0.5 active:opacity-70">
+      {/* The marker is a circle inside the press area, at most 36 dp and narrower when the
+          screen is, so neighbours never touch (large display size, narrow phones). Yoga takes
+          the aspect-ratio height from the full cell width before max-w-9 applies, so max-h-9
+          keeps it square. */}
       <View
         className={cn(
-          'size-1 rounded-full',
-          hasOrders ? (selected ? 'bg-white' : 'bg-primary') : 'bg-transparent',
-        )}
-      />
+          'aspect-square max-h-9 w-full max-w-9 items-center justify-center rounded-full',
+          selected && 'bg-primary',
+          !selected && isToday && 'border border-primary',
+        )}>
+        <Text
+          className={cn(
+            'text-sm font-medium',
+            selected ? 'text-white' : isToday ? 'text-primary' : 'text-navy',
+          )}
+          maxFontSizeMultiplier={DAY_COLUMN_MAX_FONT_SCALE}
+          numberOfLines={1}
+          style={TABULAR}>
+          {dayNumber(day)}
+        </Text>
+      </View>
+      {/* Below the circle, so it stays brand blue on a selected day too. */}
+      <View className={cn('size-1 rounded-full', hasOrders ? 'bg-primary' : 'bg-transparent')} />
     </Pressable>
   );
 }

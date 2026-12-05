@@ -1,4 +1,5 @@
 import { ClipboardList, TriangleAlert, type LucideIcon } from 'lucide-react-native';
+import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { Button } from '@/components/ui/button';
@@ -28,14 +29,18 @@ export function OrdersSkeleton() {
 export function OrdersEmpty({
   message = 'No work orders today',
   icon = ClipboardList,
+  children,
 }: {
   message?: string;
   icon?: LucideIcon;
+  /** An action under the message, e.g. "Clear filter". */
+  children?: ReactNode;
 }) {
   return (
     <View className="items-center gap-2 px-6 py-12">
       <Icon as={icon} size={32} className="text-subtle-foreground" />
-      <Text className="text-base font-semibold text-navy">{message}</Text>
+      <Text className="text-center text-base font-semibold text-navy">{message}</Text>
+      {children}
     </View>
   );
 }
@@ -52,7 +57,7 @@ export function OrdersError({
       <Icon as={TriangleAlert} size={32} className="text-subtle-foreground" />
       <Text className="text-center text-base text-navy">{message}</Text>
       <Button className="h-12 rounded-lg px-8" onPress={onRetry}>
-        <Text className="text-base font-semibold">Try again</Text>
+        <Text>Try again</Text>
       </Button>
     </View>
   );

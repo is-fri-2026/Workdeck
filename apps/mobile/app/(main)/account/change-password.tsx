@@ -159,7 +159,7 @@ export default function ChangePasswordScreen() {
           onPress={onSubmit}
           accessibilityState={{ disabled: submitting, busy: submitting }}>
           {submitting ? <ActivityIndicator color="#FFFFFF" /> : null}
-          <Text className="text-base font-semibold">
+          <Text>
             {submitting ? 'Saving…' : 'Save password'}
           </Text>
         </Button>

@@ -305,7 +305,7 @@ The notification center gets its first list from the server, then adds each `not
 
 Create the project with `npx create-expo-app@latest --template default@sdk-58`, because the default template still gives SDK 57, and set `platforms: ["android"]` in `app.config.ts`. Expo Go is not used, because MapLibre needs custom native code, so development runs on a development build (section 13.2).
 
-Routes live in `app/`: `_layout.tsx` (polyfills, providers, and the session gate), `(auth)`, `(main)`, and `orders/[id].tsx` (order details and field work). The prototypes decide the navigation inside `(main)`. Other code sits in `src/components/ui/` (React Native Reusables), `src/features/`, and `src/lib/`.
+Routes live in `app/`: `_layout.tsx` (polyfills, providers, and the session gate), `(auth)`, and `(main)`, which holds the tabs, `orders/[id]/` (order details, field work, and the signature screen), notifications, and the account screens. The prototypes decide the navigation inside `(main)`. Other code sits in `src/components/ui/` (React Native Reusables), `src/features/`, and `src/lib/`.
 
 ### 8.2 Sessions and access
 
@@ -324,6 +324,7 @@ TanStack Query owns all server data, with an in-memory cache only, because there
 - **Writes:** mutations call an RPC with `retry: false`, then invalidate the related queries. There are no optimistic updates, because the server decides the rules.
 - **Notifications:** a `notification_created` event or a received push invalidates the order and notification queries.
 - **Open order:** polls every 30 seconds while `In progress`, because technicians have no order channel (`docs/DB.md` section 7.1) and colleagues share the checklist and photos.
+- **Active order (A-76):** `useActiveOrder()` reads the technician's own `order_technicians` row that is `working` or `on_break`. The partial unique index on that table allows at most one. Home and Calendar refetch it on focus and on pull to refresh, and every field-work mutation invalidates it.
 
 ### 8.4 Field work
 
@@ -333,7 +334,7 @@ TanStack Query owns all server data, with an in-memory cache only, because there
 - **Signature prompt (A-12):** after `finish_work`, the app reloads the order. Status `In progress` with `finished_at` set means that everyone has finished and a signature or reason is missing, so the app prompts for one. This works because technicians cannot read colleagues' states.
 - **Photos (T-7):** take or pick a photo with `expo-image-picker`, resize it with `expo-image-manipulator` to about 1,600 px on its longest side as JPEG at about 70% quality, upload the `ArrayBuffer` with `upsert: false`, then call `add_order_photo`. On `photo_limit_reached`, remove the uploaded file (`docs/DB.md` section 6.2).
 - **Signature:** decode the base64 PNG from `react-native-signature-canvas` with `base64-arraybuffer`, upload it, call `record_signature` with the signer name, then remove the old path it returns. Scrolling is disabled while the technician draws.
-- **Contact number (TEC-17, A-9, AC-21):** plain text with no icon. Tapping it calls `Linking.openURL('tel:...')`.
+- **Contact number (TEC-17, A-9, AC-21):** bold, underlined brand blue text with a phone icon (`docs/Design.md` section 5.8). Tapping it calls `Linking.openURL('tel:...')`. When no app on the phone can open the link, a line under the number says so; Help & support (TEC-20) does the same for its email and phone.
 - **Weekly calendar (TEC-4):** a custom Monday-to-Sunday view built from React Native Reusables and date-fns (T-6).
 - **Chart (TEC-13):** a gifted-charts bar chart fed by `get_my_weekly_completed`, styled as `docs/Design.md` section 5.5 describes.
 
@@ -379,7 +380,7 @@ The whole system uses `Europe/Ljubljana` with weeks starting on Monday (A-17).
 - **Stored values:** `timestamptz`, set by the server for measured work.
 - **Input:** an appointment's date and time are read as Ljubljana time, then sent as `p_scheduled_start` with `p_estimated_minutes`.
 - **Ranges:** `time.ts` provides day, week, and month ranges as half-open `[from, to)` values for the read functions (`docs/DB.md` section 8.5). They must handle the 23-hour and 25-hour days when daylight saving time changes.
-- **Display:** 24-hour times such as `09:30`, and durations such as `2 h 30 min`, with tabular numerals (`docs/Design.md` section 8).
+- **Display:** 24-hour times such as `09:30`, and durations such as `2 h 30 min` (`formatDuration`), with tabular numerals (`docs/Design.md` section 8). The mobile statistics show work hours and average time per order to the second with `formatDurationExact`, for example `1 h 05 min 32 s` (A-74).
 
 **Hermes:** `@date-fns/tz` requires FormatJS polyfills on Hermes. These are the first imports in `app/_layout.tsx`, in this order:
 

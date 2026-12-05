@@ -39,17 +39,21 @@ export function NotesSection({ saved, editable, saving, justSaved, error, onSave
       />
       <ErrorAlert error={error} />
       {editable ? (
-        <View className="flex-row items-center gap-3">
+        // The row is 48 dp high because Android drops hitSlop outside the parent view.
+        <View className="min-h-12 flex-row items-center gap-3">
+          <View className="flex-1">
+            {justSaved && !changed && !saving && !error ? (
+              <Text className="text-sm text-muted-foreground">Saved</Text>
+            ) : null}
+          </View>
           <Button
-            className="h-12 rounded-lg px-6"
+            className="h-10 rounded-lg px-4"
+            hitSlop={4}
             disabled={!changed || saving}
             onPress={() => onSave(value)}>
             {saving ? <ActivityIndicator color={colors.surface} /> : null}
-            <Text className="text-base font-semibold">{saving ? 'Saving…' : 'Save note'}</Text>
+            <Text>{saving ? 'Saving…' : 'Save note'}</Text>
           </Button>
-          {justSaved && !changed && !saving && !error ? (
-            <Text className="text-sm text-muted-foreground">Saved</Text>
-          ) : null}
         </View>
       ) : null}
     </View>

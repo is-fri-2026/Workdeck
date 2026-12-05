@@ -27,7 +27,9 @@ export function useTodayOrders() {
         .gte('scheduled_start', from)
         .lt('scheduled_start', to)
         .neq('status', 'cancelled')
-        .order('scheduled_start', { ascending: true });
+        .order('scheduled_start', { ascending: true })
+        // Equal start times keep the same order on every refetch.
+        .order('id', { ascending: true });
       if (error) throw error;
       return data;
     },

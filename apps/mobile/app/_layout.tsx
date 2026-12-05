@@ -61,17 +61,17 @@ function Gate() {
       <View className="flex-1 items-center justify-center gap-4 bg-background px-8">
         <Text className="text-center text-base text-navy">We couldn&apos;t load your account.</Text>
         <Button className="h-12 rounded-lg px-8" onPress={() => void refetchProfile()}>
-          <Text className="text-base font-semibold">Try again</Text>
+          <Text>Try again</Text>
         </Button>
         <Button variant="ghost" className="h-12 rounded-lg" onPress={() => void signOut()}>
-          <Text className="text-sm font-medium text-muted-foreground">Sign out</Text>
+          <Text className="text-muted-foreground">Sign out</Text>
         </Button>
       </View>
     );
   }
 
   return (
-    <Stack screenOptions={{ headerShown: false }}>
+    <Stack screenOptions={{ headerShown: false, animation: 'fade' }}>
       <Stack.Screen name="index" />
       <Stack.Protected guard={route === 'sign-in'}>
         <Stack.Screen name="(auth)" />

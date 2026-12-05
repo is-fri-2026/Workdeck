@@ -148,11 +148,11 @@ export function PhotosSection({
           </DialogHeader>
           <Button className="h-12 rounded-lg" onPress={() => void pick('camera')}>
             <Icon as={Camera} size={18} className="text-primary-foreground" />
-            <Text className="text-base font-semibold">Take photo</Text>
+            <Text>Take photo</Text>
           </Button>
           <Button variant="outline" className="h-12 rounded-lg" onPress={() => void pick('gallery')}>
             <Icon as={ImagePlus} size={18} className="text-navy" />
-            <Text className="text-base font-semibold">Choose from gallery</Text>
+            <Text>Choose from gallery</Text>
           </Button>
         </DialogContent>
       </Dialog>
@@ -176,7 +176,7 @@ export function PhotosSection({
               className="h-12 rounded-lg"
               disabled={removing}
               onPress={() => setConfirmRemove(true)}>
-              <Text className="text-base font-semibold text-destructive">Remove photo</Text>
+              <Text className="text-destructive">Remove photo</Text>
             </Button>
           ) : null}
         </DialogContent>

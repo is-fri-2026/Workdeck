@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { Linking, RefreshControl, ScrollView, View } from 'react-native';
 
+import { FadeInView } from '@/components/fade-in-view';
 import { CalendarHeader } from '@/features/calendar/calendar-header';
 import {
   dayKeyToDate,
@@ -13,8 +14,11 @@ import {
 import { DayTimeline } from '@/features/calendar/day-timeline';
 import { MonthPickerDialog } from '@/features/calendar/month-picker-dialog';
 import { useWeekOrders, type CalendarOrder } from '@/features/calendar/queries';
+import { StatusLegendDialog } from '@/features/calendar/status-legend-dialog';
 import { OrdersEmpty, OrdersError, OrdersSkeleton } from '@/features/dashboard/dashboard-states';
 import { useUnreadNotifications } from '@/features/notifications/queries';
+import { useActiveOrder } from '@/features/orders/active-order';
+import { ActiveOrderButton } from '@/features/orders/active-order-button';
 import { googleMapsDirectionsUrl } from '@/features/orders/google-maps';
 import { colors } from '@/lib/colors';
 import { dayKey, formatMonthYear } from '@/lib/time';
@@ -30,14 +34,17 @@ export default function CalendarTab() {
   // Only one card is expanded at a time, like Home.
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [legendOpen, setLegendOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const days = weekDayKeys(selectedDay);
   const week = useWeekOrders(days[0]!);
   const unread = useUnreadNotifications();
+  const active = useActiveOrder();
 
   const { refetch: refetchWeek } = week;
   const { refetch: refetchUnread } = unread;
+  const { refetch: refetchActive } = active;
 
   // Refetch whenever the Calendar tab regains focus. The first focus is the initial load.
   const firstFocus = useRef(true);
@@ -49,17 +56,18 @@ export default function CalendarTab() {
       }
       void refetchWeek();
       void refetchUnread();
-    }, [refetchWeek, refetchUnread]),
+      void refetchActive();
+    }, [refetchWeek, refetchUnread, refetchActive]),
   );
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await Promise.all([refetchWeek(), refetchUnread()]);
+      await Promise.all([refetchWeek(), refetchUnread(), refetchActive()]);
     } finally {
       setRefreshing(false);
     }
-  }, [refetchWeek, refetchUnread]);
+  }, [refetchWeek, refetchUnread, refetchActive]);
 
   const byDay = useMemo(() => (week.data ? groupByDay(week.data) : null), [week.data]);
   const counts = useMemo(
@@ -81,7 +89,8 @@ export default function CalendarTab() {
     <View className="flex-1 bg-background">
       {isFocused ? <StatusBar style="light" /> : null}
       <ScrollView
-        contentContainerClassName="pb-6"
+        // Room under the last card for the active-order button.
+        contentContainerClassName={active.data ? 'pb-24' : 'pb-6'}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -95,6 +104,7 @@ export default function CalendarTab() {
           onBellPress={() => router.push('/notifications')}
           monthLabel={formatMonthYear(dayKeyToDate(selectedDay))}
           onMonthPress={() => setPickerOpen(true)}
+          onStatusInfoPress={() => setLegendOpen(true)}
           days={days}
           selectedDay={selectedDay}
           todayKey={todayKey}
@@ -110,19 +120,24 @@ export default function CalendarTab() {
           ) : list.length === 0 ? (
             <OrdersEmpty message="No work orders on this day" />
           ) : (
-            <DayTimeline
-              orders={list}
-              expandedId={expandedId}
-              onToggle={(id) => setExpandedId((cur) => (cur === id ? null : id))}
-              onShowRoute={(order) =>
-                void Linking.openURL(googleMapsDirectionsUrl(order.client_address))
-              }
-              onOpenDetails={openDetails}
-            />
+            <FadeInView>
+              <DayTimeline
+                orders={list}
+                expandedId={expandedId}
+                onToggle={(id) => setExpandedId((cur) => (cur === id ? null : id))}
+                onShowRoute={(order) =>
+                  void Linking.openURL(googleMapsDirectionsUrl(order.client_address))
+                }
+                onOpenDetails={openDetails}
+              />
+            </FadeInView>
           )}
         </View>
       </ScrollView>
 
+      <ActiveOrderButton order={active.data} />
+
+      <StatusLegendDialog open={legendOpen} onOpenChange={setLegendOpen} />
       <MonthPickerDialog
         open={pickerOpen}
         onOpenChange={setPickerOpen}

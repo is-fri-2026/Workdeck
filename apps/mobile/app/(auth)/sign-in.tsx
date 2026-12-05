@@ -3,6 +3,7 @@ import { useRef, useState, type ComponentRef } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { ActivityIndicator, TextInput, View } from 'react-native';
 
+import { BrandText } from '@/components/brand-text';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
@@ -70,7 +71,9 @@ export default function SignInScreen() {
       <View className="gap-3">
         {bannerMessage ? (
           <Alert icon={CircleAlert} variant="destructive">
-            <AlertDescription className="pl-6 text-destructive">{bannerMessage}</AlertDescription>
+            <AlertDescription className="pl-6 text-destructive">
+              <BrandText>{bannerMessage}</BrandText>
+            </AlertDescription>
           </Alert>
         ) : null}
 
@@ -132,7 +135,7 @@ export default function SignInScreen() {
           onPress={onSubmit}
           accessibilityState={{ disabled: submitting, busy: submitting }}>
           {submitting ? <ActivityIndicator color="#FFFFFF" /> : null}
-          <Text className="text-base font-semibold">{submitting ? 'Signing in…' : 'Sign in'}</Text>
+          <Text>{submitting ? 'Signing in…' : 'Sign in'}</Text>
           {submitting ? null : <Icon as={ArrowRight} size={18} className="text-primary-foreground" />}
         </Button>
       </View>

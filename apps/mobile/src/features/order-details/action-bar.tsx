@@ -43,13 +43,13 @@ export function ActionBar({ state, busy, error, onAccept, onDecline, onStart, on
             className="h-12 flex-1 rounded-lg"
             disabled={busy !== null}
             onPress={onDecline}>
-            <Text className="text-base font-semibold">Decline</Text>
+            <Text>Decline</Text>
           </Button>
         ) : null}
         {state.canAccept ? (
           <Button className="h-12 flex-1 rounded-lg" disabled={busy !== null} onPress={onAccept}>
             {busy === 'accept' ? <ActivityIndicator color={colors.surface} /> : null}
-            <Text className="text-base font-semibold">Accept</Text>
+            <Text>Accept</Text>
           </Button>
         ) : null}
         {state.canStart ? (
@@ -58,13 +58,13 @@ export function ActionBar({ state, busy, error, onAccept, onDecline, onStart, on
             disabled={state.startDisabled || busy !== null}
             onPress={onStart}>
             {busy === 'start' ? <ActivityIndicator color={colors.surface} /> : null}
-            <Text className="text-base font-semibold">Start work</Text>
+            <Text>Start work</Text>
           </Button>
         ) : null}
         {state.canFinish ? (
           <Button className="h-12 flex-1 rounded-lg" disabled={busy !== null} onPress={onFinish}>
             {busy === 'finish' ? <ActivityIndicator color={colors.surface} /> : null}
-            <Text className="text-base font-semibold">Finish service</Text>
+            <Text>Finish service</Text>
           </Button>
         ) : null}
       </View>

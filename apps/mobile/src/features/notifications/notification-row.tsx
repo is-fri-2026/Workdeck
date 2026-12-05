@@ -32,7 +32,11 @@ export function NotificationRow({ notification, now, onPress }: Props) {
       accessibilityHint={orderAvailable ? 'Opens the work order' : 'Order no longer available'}
       className="min-h-12 active:opacity-70"
       onPress={onPress}>
-      <Card className={cn('flex-row gap-3 rounded-xl p-3', unread && 'bg-brand-tint')}>
+      <Card
+        className={cn(
+          'flex-row gap-3 rounded-xl p-3',
+          unread && 'border-l-4 border-l-primary bg-primary/15',
+        )}>
         <View className="size-10 items-center justify-center rounded-lg bg-muted">
           <Icon as={notificationIcons[type]} size={20} className="text-muted-foreground" />
         </View>

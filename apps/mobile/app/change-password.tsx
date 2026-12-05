@@ -130,7 +130,7 @@ export default function ChangePasswordScreen() {
           onPress={onSubmit}
           accessibilityState={{ disabled: submitting, busy: submitting }}>
           {submitting ? <ActivityIndicator color="#FFFFFF" /> : null}
-          <Text className="text-base font-semibold">
+          <Text>
             {submitting ? 'Saving…' : 'Save password'}
           </Text>
         </Button>
@@ -140,7 +140,7 @@ export default function ChangePasswordScreen() {
           className="h-12 rounded-lg"
           disabled={submitting}
           onPress={() => void signOut()}>
-          <Text className="text-sm font-medium text-muted-foreground">Sign out</Text>
+          <Text className="text-muted-foreground">Sign out</Text>
         </Button>
       </View>
     </AuthScaffold>

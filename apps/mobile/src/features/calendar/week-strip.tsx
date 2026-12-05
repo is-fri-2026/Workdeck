@@ -3,7 +3,13 @@ import { Pressable, View } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { cn } from '@/lib/utils';
 
-import { dayA11yLabel, dayNumber, weekdayShort, type DayKey } from './calendar-logic';
+import {
+  DAY_COLUMN_MAX_FONT_SCALE,
+  dayA11yLabel,
+  dayNumber,
+  weekdayShort,
+  type DayKey,
+} from './calendar-logic';
 
 type Props = {
   days: DayKey[]; // Monday to Sunday
@@ -50,13 +56,19 @@ export function WeekStrip({ days, selectedDay, todayKey, counts, onSelect }: Pro
               !selected && isToday && 'border border-white/40',
             )}>
             <Text
+              maxFontSizeMultiplier={DAY_COLUMN_MAX_FONT_SCALE}
+              numberOfLines={1}
               className={cn(
                 'text-xs font-medium',
                 selected ? 'text-white' : 'text-subtle-foreground',
               )}>
               {weekdayShort(day)}
             </Text>
-            <Text className="text-lg font-bold text-white" style={TABULAR}>
+            <Text
+              maxFontSizeMultiplier={DAY_COLUMN_MAX_FONT_SCALE}
+              numberOfLines={1}
+              className="text-lg font-bold text-white"
+              style={TABULAR}>
               {dayNumber(day)}
             </Text>
             <View

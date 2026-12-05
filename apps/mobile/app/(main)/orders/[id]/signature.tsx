@@ -134,14 +134,14 @@ export default function SignatureScreen() {
               className="h-12 flex-1 rounded-lg"
               accessibilityState={{ selected: mode === 'signature' }}
               onPress={() => setMode('signature')}>
-              <Text className="text-base font-semibold">Signature</Text>
+              <Text>Signature</Text>
             </Button>
             <Button
               variant={mode === 'none' ? 'default' : 'outline'}
               className="h-12 flex-1 rounded-lg"
               accessibilityState={{ selected: mode === 'none' }}
               onPress={() => setMode('none')}>
-              <Text className="text-base font-semibold">No signature</Text>
+              <Text>No signature</Text>
             </Button>
           </View>
 
@@ -186,7 +186,7 @@ export default function SignatureScreen() {
               <ErrorAlert error={recordNone.error} />
               <Button className="h-12 rounded-lg" disabled={saving} onPress={onSaveReason}>
                 {recordNone.isPending ? <ActivityIndicator color={colors.surface} /> : null}
-                <Text className="text-base font-semibold">Save</Text>
+                <Text>Save</Text>
               </Button>
             </View>
           )}

@@ -64,11 +64,11 @@ export function DeclineDialog({ open, onOpenChange, pending, error, onSubmit }: 
         <ErrorAlert error={error} />
         <DialogFooter>
           <Button variant="outline" className="h-12 rounded-lg" onPress={() => onOpenChange(false)}>
-            <Text className="text-base font-semibold">Cancel</Text>
+            <Text>Cancel</Text>
           </Button>
           <Button className="h-12 rounded-lg" disabled={pending} onPress={submit}>
             {pending ? <ActivityIndicator color={colors.surface} /> : null}
-            <Text className="text-base font-semibold">Send request</Text>
+            <Text>Send request</Text>
           </Button>
         </DialogFooter>
       </DialogContent>

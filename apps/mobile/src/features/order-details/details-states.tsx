@@ -30,7 +30,7 @@ export function DetailsError({ onRetry }: { onRetry: () => void }) {
       <Icon as={TriangleAlert} size={32} className="text-subtle-foreground" />
       <Text className="text-center text-base text-navy">{"We couldn't load this work order."}</Text>
       <Button className="h-12 rounded-lg px-8" onPress={onRetry}>
-        <Text className="text-base font-semibold">Try again</Text>
+        <Text>Try again</Text>
       </Button>
     </View>
   );
@@ -42,7 +42,7 @@ export function DetailsNotFound({ onBack }: { onBack: () => void }) {
       <Icon as={FileX} size={32} className="text-subtle-foreground" />
       <Text className="text-center text-base text-navy">{"This work order isn't available."}</Text>
       <Button variant="outline" className="h-12 rounded-lg px-8" onPress={onBack}>
-        <Text className="text-base font-semibold">Back</Text>
+        <Text>Back</Text>
       </Button>
     </View>
   );

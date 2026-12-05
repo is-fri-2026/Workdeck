@@ -4,9 +4,15 @@ import { Pressable, View } from 'react-native';
 import { Card } from '@/components/ui/card';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
-import { NeedsResponseBadge, PriorityBadge, StatusBadge } from '@/features/orders/order-badges';
+import {
+  NeedsResponseBadge,
+  PriorityBadge,
+  StatusBadge,
+  urgentCardClass,
+} from '@/features/orders/order-badges';
 import { OrderCardActions } from '@/features/orders/order-card-actions';
 import { formatDuration, formatTimeRange } from '@/lib/time';
+import { cn } from '@/lib/utils';
 
 import type { CalendarOrder } from './queries';
 
@@ -27,7 +33,7 @@ export function CalendarOrderCard({ order, expanded, onToggle, onShowRoute, onOp
     order.estimated_minutes != null ? formatDuration(order.estimated_minutes * 60) : null;
 
   return (
-    <Card className="gap-3 rounded-xl p-3">
+    <Card className={cn('gap-3 rounded-xl p-3', urgentCardClass(order.priority, order.status))}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${order.job_title}, ${order.client_name}, ${formatTimeRange(order.scheduled_start, order.scheduled_end)}`}
@@ -52,7 +58,7 @@ export function CalendarOrderCard({ order, expanded, onToggle, onShowRoute, onOp
             ) : null}
           </View>
 
-          <Text className="text-base font-semibold text-navy" numberOfLines={2}>
+          <Text className="text-base font-bold text-navy" numberOfLines={2}>
             {order.job_title}
           </Text>
 

@@ -4,8 +4,9 @@ import { supabase } from '@/lib/supabase';
 
 import { removeFile, uploadPhoto, uploadSignature } from './upload';
 
-// Every write calls an RPC with `retry: false`, then invalidates the order, Home's list and
-// the Calendar's lists. There are no optimistic updates: the database decides (Tech.md 8.3).
+// Every write calls an RPC with `retry: false`, then invalidates the order, Home's list, the
+// Calendar's lists and the active-order shortcut (A-76). There are no optimistic updates: the
+// database decides (Tech.md 8.3).
 
 function useOrderMutation<TVars, TData>(mutationFn: (vars: TVars) => Promise<TData>) {
   const queryClient = useQueryClient();
@@ -18,6 +19,7 @@ function useOrderMutation<TVars, TData>(mutationFn: (vars: TVars) => Promise<TDa
         queryClient.invalidateQueries({ queryKey: ['order'] }),
         queryClient.invalidateQueries({ queryKey: ['dashboard-orders'] }),
         queryClient.invalidateQueries({ queryKey: ['calendar-orders'] }),
+        queryClient.invalidateQueries({ queryKey: ['active-order'] }),
       ]);
     },
   });

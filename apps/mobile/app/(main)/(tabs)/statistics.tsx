@@ -4,8 +4,7 @@ import { CheckCircle2, Clock, Timer } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 
-import { Text } from '@/components/ui/text';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { FadeInView } from '@/components/fade-in-view';
 import { OrdersError } from '@/features/dashboard/dashboard-states';
 import { useUnreadNotifications } from '@/features/notifications/queries';
 import { MetricCard } from '@/features/statistics/metric-card';
@@ -18,13 +17,7 @@ import {
 import { WeeklyChart } from '@/features/statistics/weekly-chart';
 import { colors } from '@/lib/colors';
 import { errorMessages } from '@/lib/errors';
-import { formatDuration } from '@/lib/time';
-
-const PERIODS: { value: Period; label: string }[] = [
-  { value: 'today', label: 'Today' },
-  { value: 'week', label: 'This week' },
-  { value: 'month', label: 'This month' },
-];
+import { formatDurationExact } from '@/lib/time';
 
 // Technician statistics (TEC-13, task 005). The tab stays mounted, so the period survives
 // tab switches until the app restarts (decision 10).
@@ -88,38 +81,17 @@ export default function StatisticsTab() {
         <StatisticsHeader
           unreadCount={unread.data ?? 0}
           onBellPress={() => router.push('/notifications')}
+          period={period}
+          onPeriodChange={setPeriod}
         />
 
         <View className="gap-4 px-4 pt-4">
-          <ToggleGroup
-            type="single"
-            value={period}
-            // A tap on the selected segment would clear the value; keep it.
-            onValueChange={(next) => next && setPeriod(next as Period)}>
-            {PERIODS.map((item) => (
-              <ToggleGroupItem
-                key={item.value}
-                value={item.value}
-                accessibilityLabel={item.label}
-                selectedClassName="bg-primary">
-                <Text
-                  className={
-                    period === item.value
-                      ? 'text-sm font-semibold text-white'
-                      : 'text-sm font-medium text-muted-foreground'
-                  }>
-                  {item.label}
-                </Text>
-              </ToggleGroupItem>
-            ))}
-          </ToggleGroup>
-
           {stats.isError || weekly.isError ? (
             <OrdersError onRetry={retry} message={errorMessages.statisticsLoadFailed} />
           ) : (
             <>
               {data ? (
-                <View className="gap-3">
+                <FadeInView className="gap-3">
                   <MetricCard
                     icon={CheckCircle2}
                     label="Completed orders"
@@ -130,7 +102,7 @@ export default function StatisticsTab() {
                   <MetricCard
                     icon={Clock}
                     label="Work hours"
-                    value={formatDuration(data.workSeconds)}
+                    value={formatDurationExact(data.workSeconds)}
                     circleClassName="bg-status-new"
                     iconClassName="text-status-new-foreground"
                   />
@@ -140,17 +112,23 @@ export default function StatisticsTab() {
                     value={
                       data.averageWorkSeconds === null
                         ? '–'
-                        : formatDuration(data.averageWorkSeconds)
+                        : formatDurationExact(data.averageWorkSeconds)
                     }
                     circleClassName="bg-status-new"
                     iconClassName="text-status-new-foreground"
                   />
-                </View>
+                </FadeInView>
               ) : (
                 <MetricCardsSkeleton />
               )}
 
-              {weekly.data ? <WeeklyChart bars={weekly.data} /> : <WeeklyChartSkeleton />}
+              {weekly.data ? (
+                <FadeInView>
+                  <WeeklyChart bars={weekly.data} />
+                </FadeInView>
+              ) : (
+                <WeeklyChartSkeleton />
+              )}
             </>
           )}
         </View>

@@ -29,15 +29,45 @@ const categoryClasses: Record<Category, { bg: string; text: string }> = {
   },
 };
 
-export function CategoryIcon({ category }: { category: Category }) {
+// The client's initials on a tile in the category color (Home card). A name without letters or
+// digits has no initials, so the tile shows the category icon instead of staying empty.
+export function ClientInitialsTile({
+  category,
+  initials,
+}: {
+  category: Category;
+  initials: string;
+}) {
   const c = categoryClasses[category];
+  return (
+    // Decorative: the card already reads the client name.
+    <View
+      importantForAccessibility="no-hide-descendants"
+      className={`size-12 items-center justify-center rounded-lg ${c.bg}`}>
+      {initials ? (
+        // The tile is a fixed 48 dp square, so two wide letters ("WM") must still fit at the
+        // largest font size: the text stops growing at 1.3×, and the tile is hidden from TalkBack.
+        <Text
+          maxFontSizeMultiplier={1.3}
+          numberOfLines={1}
+          className={`text-base font-bold ${c.text}`}>
+          {initials}
+        </Text>
+      ) : (
+        <Icon as={categoryIcons[category]} size={24} className={c.text} />
+      )}
+    </View>
+  );
+}
+
+// The category icon alone, in the category color, so the category stays visible next to a title.
+export function CategoryGlyph({ category }: { category: Category }) {
   return (
     <View
       accessible
       accessibilityRole="image"
-      accessibilityLabel={`${orderCategoryLabels[category]} category`}
-      className={`size-12 items-center justify-center rounded-lg ${c.bg}`}>
-      <Icon as={categoryIcons[category]} size={24} className={c.text} />
+      accessibilityLabel={`${orderCategoryLabels[category]} category`}>
+      <Icon as={categoryIcons[category]} size={14} className={categoryClasses[category].text} />
     </View>
   );
 }

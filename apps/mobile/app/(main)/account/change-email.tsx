@@ -141,7 +141,7 @@ export default function ChangeEmailScreen() {
           onPress={onSubmit}
           accessibilityState={{ disabled: submitting, busy: submitting }}>
           {submitting ? <ActivityIndicator color="#FFFFFF" /> : null}
-          <Text className="text-base font-semibold">{submitting ? 'Saving…' : 'Save email'}</Text>
+          <Text>{submitting ? 'Saving…' : 'Save email'}</Text>
         </Button>
       </View>
     </AccountScaffold>

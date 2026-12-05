@@ -110,6 +110,29 @@ export default {
         if (revokeError) console.error("Check session revoke failed:", revokeError.message);
       }
 
+      // Whether another account of any role or state uses the address. profiles.email mirrors
+      // auth.users.email. Null when the lookup itself failed.
+      const emailTaken = async (): Promise<boolean | null> => {
+        const { data, error } = await admin
+          .from("profiles")
+          .select("id")
+          .eq("email", email)
+          .neq("id", actorId)
+          .limit(1);
+        if (error) {
+          console.error("Email lookup failed:", error.message);
+          return null;
+        }
+        return data.length > 0;
+      };
+
+      // For a taken address updateUserById answers 500 with no error code (a duplicate key on
+      // auth.users), so look first. Runs after the password check, so only a caller who knows
+      // the account's password can learn that an address is taken.
+      const taken = await emailTaken();
+      if (taken === null) return fail("unexpected");
+      if (taken) return fail("email_exists");
+
       const { error: updateError } = await admin.auth.admin.updateUserById(actorId, {
         email,
         email_confirm: true,
@@ -120,6 +143,9 @@ export default {
         if (code === "email_address_invalid" || code === "validation_failed") {
           return fail("invalid_input");
         }
+        // Another account can claim the address between the lookup and the update, and that
+        // duplicate key also comes back without a code, so look again before giving up.
+        if (await emailTaken()) return fail("email_exists");
         console.error("Email update failed:", code);
         return fail("unexpected");
       }

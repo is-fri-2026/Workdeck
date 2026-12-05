@@ -182,15 +182,3 @@ The app only hides/disables controls; the DB function makes the decision and its
 End-of-task report order (Claude.md): what changed · files changed · checks run with real output · manual QA checklist · known limitations · not verified.
 
 No commits, pushes or merges — the user does that.
-
-## Manual QA
-
- Everything below needs a device. Rebuild the dev client first (`npx expo run:android`), then `npx expo start --dev-client -c`. Orders: WO-00007 Scheduled, WO-00008/WO-00009 pending, WO-00003 In progress with a colleague working.
-
-
-9. Tick a checklist item. Expected: count updates (`n / total`). Leave and reopen: still ticked. A colleague sees it within about 30 s. Finish with unticked items: not blocked. (AC 8)
-10. Photos: **Add photo** → **Take photo**, then → **Choose from gallery**. Expected: thumbnails appear, count `2 of 3`. At 3 the add tile is disabled with "Photo limit reached." Tap a thumbnail → **Remove photo** → confirm. Expected: nested confirmation opens and works on Android; photo disappears. Deny camera permission once: "Camera access is off. Allow it in Android settings to take photos." (AC 9)
-14. Two-technician order (manager creates it in web): finish as the last technician with no signature. Expected: signature screen opens in prompt mode with the "order completes once…" notice. Save a signature: order becomes Completed. (AC 12)
-
-
-Then query `work_orders`, `order_technicians`, `order_checklist_items`, `order_photos`, `order_signatures`, `technician_breaks`, `storage.objects` for the orders used and paste the real rows (Verification step 3).

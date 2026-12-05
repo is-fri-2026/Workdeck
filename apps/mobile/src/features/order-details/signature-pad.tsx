@@ -44,13 +44,13 @@ export function SignaturePad({ onSigned, onEmpty, onDrawingChange, saving, saveL
           className="h-12 flex-1 rounded-lg"
           disabled={saving}
           onPress={() => ref.current?.clearSignature()}>
-          <Text className="text-base font-semibold">Clear</Text>
+          <Text>Clear</Text>
         </Button>
         <Button
           className="h-12 flex-1 rounded-lg"
           disabled={saving}
           onPress={() => ref.current?.readSignature()}>
-          <Text className="text-base font-semibold">{saveLabel}</Text>
+          <Text>{saveLabel}</Text>
         </Button>
       </View>
     </View>

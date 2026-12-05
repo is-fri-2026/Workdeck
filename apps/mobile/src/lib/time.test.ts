@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { dayRange, formatClock, formatDuration, formatRelativeTime, weekRange } from './time';
+import {
+  dayRange,
+  formatClock,
+  formatDuration,
+  formatDurationExact,
+  formatRelativeTime,
+  weekRange,
+} from './time';
 
 const HOUR = 3_600_000;
 
@@ -59,6 +66,17 @@ describe('formatRelativeTime (Europe/Ljubljana)', () => {
   it('shows the date when older, and the year when it differs', () => {
     expect(formatRelativeTime('2026-11-10T08:30:00Z', now)).toBe('10 Nov, 09:30');
     expect(formatRelativeTime('2025-11-10T08:30:00Z', now)).toBe('10 Nov 2025, 09:30');
+  });
+});
+
+describe('formatDurationExact', () => {
+  it('keeps seconds, pads after a larger unit, floors and never goes negative', () => {
+    expect(formatDurationExact(3932)).toBe('1 h 05 min 32 s');
+    expect(formatDurationExact(3600)).toBe('1 h 00 min 00 s');
+    expect(formatDurationExact(2710)).toBe('45 min 10 s');
+    expect(formatDurationExact(65)).toBe('1 min 05 s');
+    expect(formatDurationExact(32.9)).toBe('32 s');
+    expect(formatDurationExact(-5)).toBe('0 s');
   });
 });
 

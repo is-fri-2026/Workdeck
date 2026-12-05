@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, RefreshControl, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { FadeInView } from '@/components/fade-in-view';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
@@ -72,7 +73,7 @@ export default function NotificationsScreen() {
             disabled={markAll.isPending}
             onPress={() => markAll.mutate(null)}>
             {markAll.isPending ? <ActivityIndicator color={colors.textSecondary} /> : null}
-            <Text className="text-sm font-semibold text-muted-foreground">Mark all as read</Text>
+            <Text className="text-muted-foreground">Mark all as read</Text>
           </Button>
         ) : null}
       </View>
@@ -88,34 +89,37 @@ export default function NotificationsScreen() {
       ) : null}
 
       {/* One list for every state, so pull-to-refresh also works when empty or failed. */}
-      <FlatList
-        data={notifications.isError ? [] : (notifications.data ?? [])}
-        keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
-          <NotificationRow notification={item} now={now} onPress={() => open(item)} />
-        )}
-        contentContainerClassName="gap-3 px-4 pb-8"
-        ListEmptyComponent={
-          notifications.isPending ? (
-            <OrdersSkeleton />
-          ) : notifications.isError ? (
-            <OrdersError
-              message={errorMessages.notificationsLoadFailed}
-              onRetry={() => void notifications.refetch()}
+      {/* The key remounts the list once loading ends, so the rows fade in together. */}
+      <FadeInView key={notifications.isSuccess ? 'loaded' : 'waiting'} style={{ flex: 1 }}>
+        <FlatList
+          data={notifications.isError ? [] : (notifications.data ?? [])}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => (
+            <NotificationRow notification={item} now={now} onPress={() => open(item)} />
+          )}
+          contentContainerClassName="gap-3 px-4 pb-8"
+          ListEmptyComponent={
+            notifications.isPending ? (
+              <OrdersSkeleton />
+            ) : notifications.isError ? (
+              <OrdersError
+                message={errorMessages.notificationsLoadFailed}
+                onRetry={() => void notifications.refetch()}
+              />
+            ) : (
+              <OrdersEmpty icon={Bell} message="No notifications yet" />
+            )
+          }
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void refresh()}
+              colors={[colors.brand]}
+              progressBackgroundColor={colors.surface}
             />
-          ) : (
-            <OrdersEmpty icon={Bell} message="No notifications yet" />
-          )
-        }
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void refresh()}
-            colors={[colors.brand]}
-            progressBackgroundColor={colors.surface}
-          />
-        }
-      />
+          }
+        />
+      </FadeInView>
     </SafeAreaView>
   );
 }

@@ -69,7 +69,7 @@ export function SignatureSection({
 
       {editable ? (
         <Button variant="outline" className="h-12 rounded-lg" onPress={onOpen}>
-          <Text className="text-base font-semibold">
+          <Text>
             {hasRecord ? 'Replace' : 'Add signature'}
           </Text>
         </Button>

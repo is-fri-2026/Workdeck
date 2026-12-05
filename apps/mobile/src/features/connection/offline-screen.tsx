@@ -2,6 +2,7 @@ import { useNetInfo } from '@react-native-community/netinfo';
 import { WifiOff } from 'lucide-react-native';
 import { View } from 'react-native';
 
+import { BrandText } from '@/components/brand-text';
 import { Logo } from '@/components/logo';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
@@ -20,7 +21,9 @@ export function OfflineScreen() {
       <Icon as={WifiOff} size={24} className="text-muted-foreground" />
       <Text className="text-center text-lg font-semibold text-navy">No internet connection</Text>
       <Text className="text-center text-sm text-muted-foreground">
-        Workdeck needs an internet connection. Connect to Wi-Fi or mobile data to continue.
+        <BrandText>
+          Workdeck needs an internet connection. Connect to Wi-Fi or mobile data to continue.
+        </BrandText>
       </Text>
     </View>
   );

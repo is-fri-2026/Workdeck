@@ -4,6 +4,7 @@ import { Info } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 
+import { FadeInView } from '@/components/fade-in-view';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Text } from '@/components/ui/text';
 import { ActionBar } from '@/features/order-details/action-bar';
@@ -197,111 +198,113 @@ export default function OrderDetailsScreen() {
   return (
     <View className="flex-1 bg-background">
       {header}
-      <ScrollView
-        keyboardShouldPersistTaps="handled"
-        contentContainerClassName="gap-5 p-4 pb-8"
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void onRefresh()}
-            colors={[colors.brand]}
-            progressBackgroundColor={colors.surface}
+      <FadeInView style={{ flex: 1 }}>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          contentContainerClassName="gap-5 p-4 pb-8"
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => void onRefresh()}
+              colors={[colors.brand]}
+              progressBackgroundColor={colors.surface}
+            />
+          }>
+          <OrderInfoCard
+            order={order}
+            teammates={teammates}
+            mode={state.view === 'pre_accept' ? 'pre_accept' : 'full'}
           />
-        }>
-        <OrderInfoCard
-          order={order}
-          teammates={teammates}
-          mode={state.view === 'pre_accept' ? 'pre_accept' : 'full'}
-        />
 
-        {state.view === 'cancelled' ? (
-          <Text className="text-center text-sm text-muted-foreground">
-            This order was cancelled.
-          </Text>
-        ) : null}
+          {state.view === 'cancelled' ? (
+            <Text className="text-center text-sm text-muted-foreground">
+              This order was cancelled.
+            </Text>
+          ) : null}
 
-        {state.declineRequested ? (
-          <Alert icon={Info}>
-            <AlertDescription>Decline requested. Your manager will decide.</AlertDescription>
-          </Alert>
-        ) : null}
+          {state.declineRequested ? (
+            <Alert icon={Info}>
+              <AlertDescription>Decline requested. Your manager will decide.</AlertDescription>
+            </Alert>
+          ) : null}
 
-        {full ? (
-          <>
-            <View className="gap-2">
-              <WorkTimerCard
-                workState={me.work_state}
-                seconds={seconds}
-                showBreakButton={state.canBreak}
-                breakPending={startBreak.isPending || endBreak.isPending}
-                onPause={() => startBreak.mutate()}
-                onResume={() => endBreak.mutate()}
-              />
-              <ErrorAlert error={startBreak.error ?? endBreak.error} />
-              {me.work_state === 'not_started' && !state.startDisabled && state.canStart ? (
-                <Text className="text-sm text-muted-foreground">
-                  The checklist, photos, notes and signature unlock when you start work.
-                </Text>
+          {full ? (
+            <>
+              <View className="gap-2">
+                <WorkTimerCard
+                  workState={me.work_state}
+                  seconds={seconds}
+                  showBreakButton={state.canBreak}
+                  breakPending={startBreak.isPending || endBreak.isPending}
+                  onPause={() => startBreak.mutate()}
+                  onResume={() => endBreak.mutate()}
+                />
+                <ErrorAlert error={startBreak.error ?? endBreak.error} />
+                {me.work_state === 'not_started' && !state.startDisabled && state.canStart ? (
+                  <Text className="text-sm text-muted-foreground">
+                    The checklist, photos, notes and signature unlock when you start work.
+                  </Text>
+                ) : null}
+              </View>
+
+              {state.inCorrectionWindow && order.corrections_until ? (
+                <Alert icon={Info}>
+                  <AlertDescription>
+                    You can correct your note, photos and signature until{' '}
+                    {formatTime(order.corrections_until)}.
+                  </AlertDescription>
+                </Alert>
               ) : null}
-            </View>
 
-            {state.inCorrectionWindow && order.corrections_until ? (
-              <Alert icon={Info}>
-                <AlertDescription>
-                  You can correct your note, photos and signature until{' '}
-                  {formatTime(order.corrections_until)}.
-                </AlertDescription>
-              </Alert>
-            ) : null}
+              <ChecklistSection
+                items={order.order_checklist_items}
+                editable={state.checklistEditable}
+                savingId={setItem.isPending ? (setItem.variables?.itemId ?? null) : null}
+                error={setItem.error}
+                onToggle={(itemId, done) => setItem.mutate({ itemId, done })}
+              />
 
-            <ChecklistSection
-              items={order.order_checklist_items}
-              editable={state.checklistEditable}
-              savingId={setItem.isPending ? (setItem.variables?.itemId ?? null) : null}
-              error={setItem.error}
-              onToggle={(itemId, done) => setItem.mutate({ itemId, done })}
-            />
+              <PhotosSection
+                photos={order.order_photos}
+                urls={photoUrls.data ?? {}}
+                editable={state.fieldsEditable}
+                adding={addPhoto.isPending}
+                removing={removePhoto.isPending}
+                addError={addPhoto.error}
+                removeError={removePhoto.error}
+                onPicked={(photo) =>
+                  addPhoto.mutate({ companyId: order.company_id, orderId: order.id, ...photo })
+                }
+                onRemove={(photoId) => removePhoto.mutate({ photoId })}
+              />
 
-            <PhotosSection
-              photos={order.order_photos}
-              urls={photoUrls.data ?? {}}
-              editable={state.fieldsEditable}
-              adding={addPhoto.isPending}
-              removing={removePhoto.isPending}
-              addError={addPhoto.error}
-              removeError={removePhoto.error}
-              onPicked={(photo) =>
-                addPhoto.mutate({ companyId: order.company_id, orderId: order.id, ...photo })
-              }
-              onRemove={(photoId) => removePhoto.mutate({ photoId })}
-            />
+              <NotesSection
+                key={order.id}
+                saved={me.comment}
+                editable={state.fieldsEditable}
+                saving={setComment.isPending}
+                justSaved={setComment.isSuccess}
+                error={setComment.error}
+                onSave={(comment) => setComment.mutate({ orderId: order.id, comment })}
+              />
 
-            <NotesSection
-              key={order.id}
-              saved={me.comment}
-              editable={state.fieldsEditable}
-              saving={setComment.isPending}
-              justSaved={setComment.isSuccess}
-              error={setComment.error}
-              onSave={(comment) => setComment.mutate({ orderId: order.id, comment })}
-            />
-
-            <SignatureSection
-              signerName={signature?.signer_name ?? null}
-              noSignatureReason={signature?.no_signature_reason ?? null}
-              imageUrl={
-                signature?.storage_path
-                  ? (signatureUrls.data?.[signature.storage_path] ?? null)
-                  : null
-              }
-              hasRecord={signature !== null}
-              editable={state.fieldsEditable}
-              needsSignature={needsSignature}
-              onOpen={() => openSignature(needsSignature)}
-            />
-          </>
-        ) : null}
-      </ScrollView>
+              <SignatureSection
+                signerName={signature?.signer_name ?? null}
+                noSignatureReason={signature?.no_signature_reason ?? null}
+                imageUrl={
+                  signature?.storage_path
+                    ? (signatureUrls.data?.[signature.storage_path] ?? null)
+                    : null
+                }
+                hasRecord={signature !== null}
+                editable={state.fieldsEditable}
+                needsSignature={needsSignature}
+                onOpen={() => openSignature(needsSignature)}
+              />
+            </>
+          ) : null}
+        </ScrollView>
+      </FadeInView>
 
       <ActionBar
         state={state}

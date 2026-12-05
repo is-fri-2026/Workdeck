@@ -1,14 +1,21 @@
-import { CalendarDays, ChevronDown, ChevronRight, MapPin, Wrench } from 'lucide-react-native';
+import { CalendarDays, ChevronDown, ChevronRight, MapPin } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
 
 import { Card } from '@/components/ui/card';
 import { Icon } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
-import { CategoryIcon } from '@/features/orders/category-icon';
-import { NeedsResponseBadge, PriorityBadge, StatusBadge } from '@/features/orders/order-badges';
+import { clientInitials } from '@/features/dashboard/dashboard-logic';
+import { CategoryGlyph, ClientInitialsTile } from '@/features/orders/category-icon';
+import {
+  NeedsResponseBadge,
+  PriorityBadge,
+  StatusBadge,
+  urgentCardClass,
+} from '@/features/orders/order-badges';
 import { OrderCardActions } from '@/features/orders/order-card-actions';
 import type { TodayOrder } from '@/features/orders/queries';
 import { formatTimeRange } from '@/lib/time';
+import { cn } from '@/lib/utils';
 
 const TABULAR = { fontVariant: ['tabular-nums' as const] };
 
@@ -24,7 +31,7 @@ export function OrderCard({ order, expanded, onToggle, onShowRoute, onOpenDetail
   const needsResponse = order.order_technicians[0]?.confirmation === 'pending';
 
   return (
-    <Card className="gap-3 rounded-xl p-3">
+    <Card className={cn('gap-3 rounded-xl p-3', urgentCardClass(order.priority, order.status))}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${order.order_code ?? 'Work order'}, ${order.client_name}`}
@@ -33,7 +40,10 @@ export function OrderCard({ order, expanded, onToggle, onShowRoute, onOpenDetail
         className="min-h-12 gap-3 active:opacity-70"
         onPress={onToggle}>
         <View className="flex-row items-start gap-3">
-          <CategoryIcon category={order.category} />
+          <ClientInitialsTile
+            category={order.category}
+            initials={clientInitials(order.client_name)}
+          />
           <View className="flex-1 gap-1">
             <Text className="text-base font-semibold text-navy" numberOfLines={1}>
               {order.client_name}
@@ -59,8 +69,8 @@ export function OrderCard({ order, expanded, onToggle, onShowRoute, onOpenDetail
 
         <View className="gap-1">
           <View className="flex-row items-center gap-2">
-            <Icon as={Wrench} size={14} className="text-muted-foreground" />
-            <Text className="flex-1 text-sm font-medium text-navy" numberOfLines={1}>
+            <CategoryGlyph category={order.category} />
+            <Text className="flex-1 text-sm font-bold text-navy" numberOfLines={1}>
               {order.job_title}
             </Text>
           </View>

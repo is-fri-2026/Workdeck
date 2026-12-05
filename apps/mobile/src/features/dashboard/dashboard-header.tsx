@@ -1,8 +1,9 @@
 import { View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BrandBar } from '@/components/brand-bar';
+import { TabHeader } from '@/components/tab-header';
 import { Text } from '@/components/ui/text';
+import { cn } from '@/lib/utils';
 
 type Stats = { assigned: number; completed: number; open: number } | null;
 
@@ -17,13 +18,25 @@ type Props = {
 
 const TABULAR = { fontVariant: ['tabular-nums' as const] };
 
-function StatTile({ label, value }: { label: string; value: number | null }) {
+// `className` colors the tile, and a colored tile takes a white label. Completed uses the darker
+// green #15803D (Design 2.4), because white on the Completed status green #059669 is only 3.8:1.
+function StatTile({
+  label,
+  value,
+  className,
+}: {
+  label: string;
+  value: number | null;
+  className?: string;
+}) {
   return (
-    <View className="flex-1 rounded-xl bg-white/10 px-3 py-3">
+    <View className={cn('flex-1 rounded-xl bg-white/10 px-3 py-3', className)}>
       <Text className="text-3xl font-bold text-white" style={TABULAR}>
         {value ?? '–'}
       </Text>
-      <Text className="text-xs text-subtle-foreground">{label}</Text>
+      <Text className={cn('text-xs text-subtle-foreground', className && 'text-white')}>
+        {label}
+      </Text>
     </View>
   );
 }
@@ -36,10 +49,8 @@ export function DashboardHeader({
   stats,
   onBellPress,
 }: Props) {
-  const insets = useSafeAreaInsets();
-
   return (
-    <View className="bg-navy px-4 pb-5" style={{ paddingTop: insets.top + 8 }}>
+    <TabHeader>
       <BrandBar unreadCount={unreadCount} onBellPress={onBellPress} />
 
       <View className="mt-4 gap-1">
@@ -52,10 +63,14 @@ export function DashboardHeader({
       </View>
 
       <View className="mt-4 flex-row gap-3">
-        <StatTile label="Assigned" value={stats?.assigned ?? null} />
-        <StatTile label="Completed" value={stats?.completed ?? null} />
+        <StatTile label="Assigned" value={stats?.assigned ?? null} className="bg-primary" />
+        <StatTile
+          label="Completed"
+          value={stats?.completed ?? null}
+          className="bg-category-installation-foreground"
+        />
         <StatTile label="Open" value={stats?.open ?? null} />
       </View>
-    </View>
+    </TabHeader>
   );
 }

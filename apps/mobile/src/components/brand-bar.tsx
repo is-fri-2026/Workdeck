@@ -12,13 +12,13 @@ type Props = {
 
 const TABULAR = { fontVariant: ['tabular-nums' as const] };
 
-// Logo, "Workdeck" and the notifications bell, on the navy header of Home and Calendar.
+// Logo, "Workdeck" and the notifications bell: the top line of every navy tab header.
 export function BrandBar({ unreadCount, onBellPress }: Props) {
   return (
     <View className="flex-row items-center justify-between">
       <View className="flex-row items-center gap-2">
         <Logo size={40} />
-        <Text className="text-lg font-semibold text-white">Workdeck</Text>
+        <Text className="text-lg font-bold text-white">Workdeck</Text>
       </View>
       <View className="flex-row items-center gap-1">
         <Pressable
