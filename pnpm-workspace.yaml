@@ -1,8 +1,15 @@
 packages:
   - apps/*
 
+# Hoisted, not isolated: isolated paths broke the Android native build on
+# Windows. Reason in docs/Tech.md section 5.2.
+nodeLinker: hoisted
+
 # Prebuilt binaries are used; their install scripts are not needed.
 allowBuilds:
   esbuild: true
   sharp: false
   unrs-resolver: false
+
+minimumReleaseAgeExclude:
+  - expo-linear-gradient@58.0.4

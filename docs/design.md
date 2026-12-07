@@ -1,6 +1,6 @@
 # Workdeck — Design System & Visual Guidelines
 
-This document describes the visual design language for Workdeck, a field service management platform with a web app for the system administrator and managers, and an Android app for technicians. It covers brand character, colors, typography, component appearance, and visual interaction rules. It intentionally excludes page layout, screen composition, navigation placement, and spatial arrangements.
+This document describes the visual design language for Workdeck, a field service management platform with a web app for the system administrator and managers, and an Android app for technicians. It covers brand character, colors, typography, component appearance, and visual interaction rules. It intentionally excludes page layout, screen composition, navigation placement, and spatial arrangements. The one exception is section 5.10: the Android tab headers must line up across tabs, so their order and heights are fixed here.
 
 `docs/PRD.md` decides which features, roles, and states exist. This document defines only how they look.
 
@@ -104,6 +104,10 @@ Use tabular numerals for dates, durations, counts, and other data that benefits 
 
 Use approximately `1.25–1.35` line-height for headings and `1.45–1.55` for body copy. Avoid relying on tiny text for essential information.
 
+### 3.3 Product name
+
+The name "Workdeck" is always bold (700), as a wordmark and inside running text. Android system dialogs cannot style it.
+
 ## 4. Surfaces, borders, and depth
 
 ### 4.1 Corner treatment
@@ -130,11 +134,13 @@ Use subtle borders as the primary way to define white surfaces against the light
 
 ### 5.1 Buttons
 
-- **Primary:** Solid brand blue, white semibold label, rounded corners, and a clear focus ring. Use for the main action in a component context.
+- **Primary:** Solid brand blue, white bold label, rounded corners, and a clear focus ring. Use for the main action in a component context.
 - **Secondary:** White or neutral surface, subtle gray border, dark slate label. Hover with a light neutral fill.
 - **Tertiary / ghost:** Transparent at rest, slate label, subtle neutral hover fill.
-- **Destructive:** Red treatment reserved for irreversible or destructive actions, with explicit wording, such as cancelling an order, deactivating an account, or deleting a company. The action that deletes a company stays disabled until the typed company name matches.
+- **Destructive:** Red treatment reserved for irreversible or destructive actions, with explicit wording, such as cancelling an order, deactivating an account, or deleting a company. The action that deletes a company stays disabled until the typed company name matches. Sign out in the Android app is a named exception: it uses the red treatment, including its confirmation, although it can be undone by signing in again.
 - **Icon-only:** Use a consistent icon size and visible hover/focus states; provide an accessible name.
+
+On Android, every button label is 14 sp: primary and destructive labels are bold (700), and all others are semibold (600). Buttons have no drop shadow, except a floating button over a list, such as the active-order button (A-76), which keeps a soft shadow to separate it from the content. Main action buttons are 48 dp high. Compact actions of lesser weight, such as saving a note, are 40 dp high and keep a 48 dp hit area.
 
 Interactive states should be immediately recognizable: hover changes surface or border, pressed states darken slightly, and keyboard focus uses a visible blue outline. Disabled controls should remain legible while clearly appearing inactive.
 
@@ -190,13 +196,28 @@ Each assigned technician has a confirmation state and a work state (`docs/PRD.md
 
 ### 5.8 Work order details
 
-- **Contact number:** Plain text in a standard text color, before and after accepting. Do not style it as a button or link, and do not add a call icon.
+- **Contact number:** Bold, underlined, brand blue text with a phone icon, before and after accepting, so it looks tappable. Do not style it as a filled button.
 - **Times entered by a manager:** Mark them with a visible text label, such as “Entered by manager”, using a neutral tag.
 - **Overlap warning:** Use the Waiting colors with an alert icon and text naming the conflicting orders. It is not an error, so the action to continue stays enabled.
 - **Locked orders:** Content on a `Completed` or `Cancelled` order stays fully legible. Use a read-only appearance rather than placeholder colors.
 - **Calendar entries:** Entries can look clickable on the web. Cards in the unassigned list show a drag handle, and blocks that can still be changed show a resize edge on their right side. Locked blocks (`In progress`, `Completed`) show neither.
 - **Map:** Keep the map attribution visible and legible.
 - **No connection:** On Android, use an icon with plain-language text saying that an internet connection is required.
+
+### 5.9 Highlighted cards and rows
+
+- **Urgent work order card:** On Android, a card for an `Urgent` order that is not `Completed` uses the Urgent background `#FEF2F2` with an Urgent foreground `#DC2626` border. Text colors do not change, and the Urgent badge stays.
+- **Unread notification:** Brand blue at 15% as the row fill, with a 4 dp brand blue left border, a bold title, and a brand blue dot.
+
+### 5.10 Android tab headers and dialogs
+
+- **Tab headers:** Home, Calendar, Statistics, and Profile have deep navy headers of the same height, set by the tallest of Home, Calendar, and Statistics, so the navy area does not jump when switching tabs. Profile follows that height but never sets it, and grows only if its own content needs more room. Statistics carries its period switch in the header: white at 10% for the track, brand blue for the selected segment with a bold white label, and white at 80% for the others.
+- **Heading position:** Every navy tab header starts with the brand bar (logo, "Workdeck", bell), and its 24 sp bold heading sits 16 dp below it, so the heading is at the same place on every tab.
+- **Calendar header:** the brand bar, then "Calendar" with the status info button on the right of the same line, then the month button, then the week. The month button is 32 dp high with a 48 dp hit area.
+- **Profile header:** the brand bar, then "My profile", then the avatar with the role badge, name, and up to 3 specialization tags to its right. The name stays on one line and ends with an ellipsis when it is too long; screen readers still read the full name. The tags stay on one line and scroll sideways, so the header keeps the shared height. An info button on the far right, under the bell and on the heading line, opens a "My details" popup with company, email, and phone, each with an icon.
+- **Home counters:** Assigned sits on brand blue and Completed on green `#15803D`, both with white labels. Completed borrows the Installation foreground (section 2.4) as a named exception to rule 9.3, because white text on the Completed status green `#059669` reaches only 3.8:1. Open keeps the quiet white-at-10% tile.
+- **Seven-column rows:** the Calendar week strip and the month picker's day grid let their text grow with the system font size only up to 1.3×, so a weekday or day number never breaks inside a column.
+- **Dialogs:** A dialog spans the screen width minus 16 dp on each side, up to 512 dp. Its content never sets the width, so buttons and grids inside it keep their space at larger display and font sizes.
 
 ## 6. Iconography and imagery
 
@@ -226,6 +247,7 @@ Icons should clarify meaning, not decorate every label. Use slate for neutral ic
 - Favor ease-out motion for hover, focus, and surface changes.
 - Prefer color, border, and shadow transitions over scaling or dramatic movement.
 - Dialogs may use a brief fade and very slight scale transition.
+- On Android, screens and tabs fade between each other. Loaded content fades in, and the expanded actions of an order card fade in and out. Android sets the duration of native screen fades; content fades take `150–200 ms`. When switching tabs, the new tab fades in over the old one in about `200 ms` with ease-in-out, and the old one is removed only once it is covered, so the screen never dims in between.
 - Respect reduced-motion preferences. Motion must not be the only way to communicate a state change.
 - Interactive controls should provide prompt feedback after activation, including visible loading, success, or error states where appropriate.
 
@@ -237,7 +259,7 @@ Icons should clarify meaning, not decorate every label. Use slate for neutral ic
 - Use clear, plain-language labels and helper/error messages.
 - All user-facing text is in English.
 - Entered text such as client names and addresses can contain diacritics (for example, č, ć, š, ž, đ), so both apps load Inter with its Latin Extended glyphs. Long values must not clip or rely on fixed text widths.
-- Show dates and times in the `Europe/Ljubljana` time zone, and start weeks on Monday. Times use the 24-hour format, for example `09:30`, and durations use hours and minutes, for example `2 h 30 min`.
+- Show dates and times in the `Europe/Ljubljana` time zone, and start weeks on Monday. Times use the 24-hour format, for example `09:30`, and durations use hours and minutes, for example `2 h 30 min`. The exception is work hours and average time per order in the Android statistics, which also show seconds, for example `1 h 05 min 32 s`.
 
 ## 9. Consistency rules
 
@@ -246,5 +268,5 @@ Icons should clarify meaning, not decorate every label. Use slate for neutral ic
 3. Keep status, priority, service category, and technician availability as distinct semantic systems.
 4. Use tints for large status surfaces and stronger foreground colors for text and small indicators.
 5. Keep shadows, radii, icon strokes, and control states consistent across the product.
-6. Do not add layout instructions or prescribe the placement or arrangement of components in this document.
+6. Do not add layout instructions or prescribe the placement or arrangement of components in this document, apart from the Android tab headers in section 5.10.
 7. The AI agent must use the existing shared component library (shadcn/ui on the web, React Native Reusables on Android) and automatically import appropriate components whenever available. It must not recreate existing components or introduce duplicate implementations solely to match a reference image.

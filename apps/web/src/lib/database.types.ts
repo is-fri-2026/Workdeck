@@ -24,12 +24,13 @@ export type Database = {
           company_id: string | null
           company_name: string | null
           created_at: string
-          details: Json
+          details: NonNullable<Json>
           id: string
           target_name: string | null
           target_role: Database["public"]["Enums"]["app_role"] | null
           target_user_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action: Database["public"]["Enums"]["activity_action"]
           actor_id?: string | null
@@ -39,7 +40,7 @@ export type Database = {
           company_id?: string | null
           company_name?: string | null
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: string
           target_name?: string | null
           target_role?: Database["public"]["Enums"]["app_role"] | null
@@ -54,7 +55,7 @@ export type Database = {
           company_id?: string | null
           company_name?: string | null
           created_at?: string
-          details?: Json
+          details?: NonNullable<Json>
           id?: string
           target_name?: string | null
           target_role?: Database["public"]["Enums"]["app_role"] | null
@@ -117,10 +118,11 @@ export type Database = {
           work_start: string | null
           working_days: number[] | null
         }
+        ComputedFields: never
         Insert: {
           address: string
           city: string
-          company_code?: string | null
+          company_code?: never
           company_number?: never
           country_code: string
           created_at?: string
@@ -138,7 +140,7 @@ export type Database = {
         Update: {
           address?: string
           city?: string
-          company_code?: string | null
+          company_code?: never
           company_number?: never
           country_code?: string
           created_at?: string
@@ -168,6 +170,7 @@ export type Database = {
           type: Database["public"]["Enums"]["notification_type"]
           work_order_id: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           company_id: string
@@ -227,6 +230,7 @@ export type Database = {
           position: number
           work_order_id: string
         }
+        ComputedFields: never
         Insert: {
           company_id: string
           created_at?: string
@@ -283,6 +287,7 @@ export type Database = {
           technician_id: string
           work_order_id: string
         }
+        ComputedFields: never
         Insert: {
           company_id: string
           created_at?: string
@@ -353,6 +358,7 @@ export type Database = {
           uploaded_by: string
           work_order_id: string
         }
+        ComputedFields: never
         Insert: {
           company_id: string
           created_at?: string
@@ -405,6 +411,7 @@ export type Database = {
           storage_path: string | null
           work_order_id: string
         }
+        ComputedFields: never
         Insert: {
           company_id: string
           no_signature_reason?: string | null
@@ -464,6 +471,7 @@ export type Database = {
           work_seconds: number | null
           work_state: Database["public"]["Enums"]["work_state"]
         }
+        ComputedFields: never
         Insert: {
           assigned_at?: string
           comment?: string | null
@@ -561,6 +569,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           specializations: string[] | null
         }
+        ComputedFields: never
         Insert: {
           company_id?: string | null
           created_at?: string
@@ -602,6 +611,7 @@ export type Database = {
           last_seen_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           expo_push_token: string
@@ -640,6 +650,7 @@ export type Database = {
           technician_id: string
           work_order_id: string | null
         }
+        ComputedFields: never
         Insert: {
           company_id: string
           ended_at?: string | null
@@ -712,6 +723,7 @@ export type Database = {
           status: Database["public"]["Enums"]["order_status"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cancelled_at?: string | null
           cancelled_by?: string | null
@@ -725,8 +737,8 @@ export type Database = {
           created_at?: string
           created_by: string
           description?: string | null
-          duration_seconds?: number | null
-          estimated_minutes?: number | null
+          duration_seconds?: never
+          estimated_minutes?: never
           finished_at?: string | null
           geocode_status?: Database["public"]["Enums"]["geocode_status"]
           geocoded_at?: string | null
@@ -734,7 +746,7 @@ export type Database = {
           job_title: string
           latitude?: number | null
           longitude?: number | null
-          order_code?: string | null
+          order_code?: never
           order_number: number
           priority: Database["public"]["Enums"]["order_priority"]
           scheduled_end: string
@@ -756,8 +768,8 @@ export type Database = {
           created_at?: string
           created_by?: string
           description?: string | null
-          duration_seconds?: number | null
-          estimated_minutes?: number | null
+          duration_seconds?: never
+          estimated_minutes?: never
           finished_at?: string | null
           geocode_status?: Database["public"]["Enums"]["geocode_status"]
           geocoded_at?: string | null
@@ -765,7 +777,7 @@ export type Database = {
           job_title?: string
           latitude?: number | null
           longitude?: number | null
-          order_code?: string | null
+          order_code?: never
           order_number?: number
           priority?: Database["public"]["Enums"]["order_priority"]
           scheduled_end?: string
@@ -821,6 +833,7 @@ export type Database = {
           full_name: string | null
           technician_id: string | null
         }
+        ComputedFields: never
         Insert: {
           availability?: never
           company_id?: string | null
@@ -922,7 +935,7 @@ export type Database = {
         }
         Returns: string
       }
-      end_break: { Args: never; Returns: undefined }
+      end_break: { Args: Record<PropertyKey, never>; Returns: undefined }
       finish_work: {
         Args: { p_order_id: string }
         Returns: Database["public"]["Enums"]["order_status"]
@@ -953,7 +966,7 @@ export type Database = {
         }[]
       }
       get_admin_overview: {
-        Args: never
+        Args: Record<PropertyKey, never>
         Returns: {
           company_count: number
           manager_count: number
@@ -1164,6 +1177,10 @@ export type Database = {
           total_count: number
         }[]
       }
+      mark_notifications_read: {
+        Args: { p_notification_ids?: string[] }
+        Returns: undefined
+      }
       record_no_signature: {
         Args: { p_order_id: string; p_reason: string }
         Returns: string
@@ -1206,7 +1223,7 @@ export type Database = {
         Args: { p_order_id: string; p_technician_ids: string[] }
         Returns: undefined
       }
-      start_break: { Args: never; Returns: string }
+      start_break: { Args: Record<PropertyKey, never>; Returns: string }
       start_work: { Args: { p_order_id: string }; Returns: undefined }
       update_company: {
         Args: {

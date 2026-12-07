@@ -208,9 +208,10 @@ Orders cannot be deleted, and an `In progress` order cannot be cancelled.
 | TEC-14 | Profile | Change their password and email. |
 | TEC-15 | Connection | See a message that an internet connection is required when offline. The app does not work without one. |
 | TEC-16 | Notifications | Receive push notifications and see them in a list in the app. |
-| TEC-17 | Orders | See the contact number as plain text, with no call button. Tapping it hands the number to Android, which opens the calling app or offers a choice of apps. |
+| TEC-17 | Orders | See the contact number with a phone icon, in bold and underlined. Tapping it hands the number to Android, which opens the calling app or offers a choice of apps. |
 | TEC-18 | Orders | When opening an order, see the names of the other technicians assigned to it. |
 | TEC-19 | Field work | Correct their own comment, the signature or no-signature reason, and photos during work and for 1 hour after the order becomes `Completed`. |
+| TEC-20 | Help | Open Help & support from the profile and contact Workdeck support by email or phone. |
 
 ## 8. Time and statistics
 
@@ -346,7 +347,7 @@ Each step with screens starts when its prototypes are available.
 | AC-18 | Deleting a company permanently removes its users, orders, photos, and signatures. |
 | AC-19 | The whole interface is in English and uses the tokens from `docs/design.md`. |
 | AC-20 | The administrator, a manager, and a technician can each change their own password and email in profile settings. Changing the email requires the current password. |
-| AC-21 | The contact number appears as plain text before and after accepting, with no call button. Tapping it hands the number to Android. |
+| AC-21 | The contact number appears before and after accepting with a phone icon, in bold and underlined. Tapping it hands the number to Android. |
 
 ## 13. Confirmed decisions
 
@@ -362,7 +363,7 @@ These points were not settled in the interview. The team reviewed them on 2026-1
 | A-6 | Declining after accepting | Allowed until the order is `In progress`. The order returns to `Waiting` until the manager decides. |
 | A-7 | Editing limits | Manager edits are allowed until the order is `Completed` or `Cancelled`, but technicians cannot be replaced once it is `In progress`. |
 | A-8 | Pre-acceptance screen | Also shows the appointment date and start time, because a technician cannot judge an order without them. |
-| A-9 | Contact number | Shown before and after accepting, as plain text with no call button. Tapping it hands the number to Android, which opens the calling app or offers a choice of apps. Whether WhatsApp is offered depends on the phone, and the app does not guarantee it. |
+| A-9 | Contact number | Shown before and after accepting, with a phone icon, in bold and underlined so it looks tappable. Tapping it hands the number to Android, which opens the calling app or offers a choice of apps. Whether WhatsApp is offered depends on the phone, and the app does not guarantee it. Amended on 2026-12-04. |
 | A-10 | Categories | Administration can be selected on an order. Break appears only on the calendar and comes from breaks started by technicians. |
 | A-11 | Availability | Derived as On site (clock running), On break, or Available. Absent is not used in the MVP. Absence management is planned for a later version. |
 | A-12 | Signature | A signer name is entered with the signature. The last technician to finish is prompted if neither a signature nor a reason exists. |
@@ -441,6 +442,18 @@ The decisions below come from the scoping of the manager calendar (`apps/web/tas
 | A-67 | Week and Month views | **Week:** technician rows by Monday-to-Sunday columns, with compact blocks (icon, title, time) inside each day cell. **Month:** technician rows by the days of the month. Each cell shows the order count and scheduled hours, shaded by load, and links to Day view. |
 | A-68 | Opening an order | Clicking a block opens the existing order details panel on the calendar page (`?order=<id>`). The panel takes the place of the unassigned panel while it is open. Edit works as on `/orders`. |
 | A-69 | Hidden orders | `cancelled` orders do not appear on the calendar. `completed` orders appear with their actual times. *(Assumption, to be confirmed or corrected.)* |
+
+The decisions below come from the review of the technician app (`apps/mobile/tasks/008-FIXES`), confirmed on 2026-12-04.
+
+| ID | Topic | Decision |
+| --- | --- | --- |
+| A-70 | Home order | Home lists today's orders with open orders first, then completed ones. Within each group they are sorted by priority (Urgent, High, Normal, Low), then by appointment start, ascending. The Calendar keeps its time order. |
+| A-71 | Home filter | Home filters by priority only, with a multi-select over Urgent, High, Normal and Low in a popup. The selection applies immediately and resets when the app restarts. The Assigned, Completed and Open counters always count all of today's orders. |
+| A-72 | Help & support | A profile menu item opens a screen with a fixed Workdeck support email and phone, both tappable (TEC-20). Until real values are given, they are the placeholders `support@workdeck.si` and `+386 00 000 000`, kept in one place and replaced before release. |
+| A-73 | Status legend | Status names stay as they are. An info control on the technician Calendar opens a popup that explains the statuses a technician sees, and says that the status belongs to the whole order, not only to them. |
+| A-74 | Exact durations | The mobile statistics values for work hours and average time per order include seconds, for example `1 h 05 min 32 s`. Planned and estimated durations stay in hours and minutes. |
+| A-75 | Specializations on mobile | The technician profile shows up to 3 of the technician's specializations, read-only, and nothing when there are none. Only a manager sets them, in the web app. |
+| A-76 | Active order shortcut | A technician cannot start an order while their clock runs on another one. While they are working on or on a break from an order, Home and Calendar show a floating button at the bottom right, above the tab bar, that opens that order. It reads "Active order", or "On break" during a break. |
 
 ## 14. Risks
 
