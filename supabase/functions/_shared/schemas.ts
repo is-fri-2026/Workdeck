@@ -102,7 +102,19 @@ export const userIdBody = z.object({
   user_id: z.uuid(),
 });
 
+// ADM-5: the typed name is compared in SQL, which raises name_mismatch.
+export const deleteCompanyBody = z.object({
+  company_id: z.uuid(),
+  confirm_name: text(200),
+});
+
 // Bcrypt reads at most 72 bytes, so longer passwords are refused.
 export const changePasswordBody = z.object({
   password: z.string().min(8).max(72),
+});
+
+// Profile settings (A-79): the current password is checked, so it is never trimmed or shortened.
+export const changeOwnPasswordBody = z.object({
+  current_password: z.string().min(1).max(72),
+  new_password: z.string().min(8).max(72),
 });

@@ -250,6 +250,7 @@ Icons should clarify meaning, not decorate every label. Use slate for neutral ic
 - On Android, screens and tabs fade between each other. Loaded content fades in, and the expanded actions of an order card fade in and out. Android sets the duration of native screen fades; content fades take `150–200 ms`. When switching tabs, the new tab fades in over the old one in about `200 ms` with ease-in-out, and the old one is removed only once it is covered, so the screen never dims in between.
 - Respect reduced-motion preferences. Motion must not be the only way to communicate a state change.
 - Interactive controls should provide prompt feedback after activation, including visible loading, success, or error states where appropriate.
+- **Web sign-in loader:** after a successful sign-in, a full-screen white loader shows the Workdeck mark centered, with a brand blue ring around it that fills clockwise from the top over 1 second. The full ring stays for `300 ms`, then the app opens. The loader fades in over `200 ms`, and the ring is the only motion. With reduced motion the ring shows full at once, and the screen reader label "Signing you in" carries the state. A failed sign-in never shows it.
 
 ## 8. Accessibility and localization
 

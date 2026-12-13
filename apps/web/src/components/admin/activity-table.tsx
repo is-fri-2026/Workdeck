@@ -8,7 +8,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import type { Json, Tables } from "@/lib/database.types";
-import { COMPANY_FIELD_LABELS, ROLE_LABELS, isCompanyField } from "@/lib/labels";
+import { COMPANY_FIELD_LABELS, ROLE_LABELS, isCompanyField, pluralize } from "@/lib/labels";
 import { formatDateTime, formatRelativeDateTime } from "@/lib/time";
 import { ActivityActionTag } from "./tags";
 import { UserAvatar } from "./user-avatar";
@@ -110,8 +110,26 @@ function readUpdateDetails(details: Json) {
   };
 }
 
+/** The counts a company deletion removed, or null when they are missing. */
+function readDeleteDetails(details: Json) {
+  if (!details || typeof details !== "object" || Array.isArray(details)) return null;
+  const { user_count: users, order_count: orders } = details;
+  return typeof users === "number" && typeof orders === "number" ? { users, orders } : null;
+}
+
 /** The target of the action, or the fields a company update changed (AD-9). */
 function EntryDetails({ entry }: { entry: ActivityEntry }) {
+  if (entry.action === "company_deleted") {
+    const counts = readDeleteDetails(entry.details);
+    if (!counts) return <span className="text-muted-foreground">—</span>;
+    return (
+      <p className="text-sm text-foreground">
+        <span className="text-muted-foreground">Removed: </span>
+        {pluralize(counts.users, "account")}, {pluralize(counts.orders, "work order")}
+      </p>
+    );
+  }
+
   if (entry.action === "company_updated") {
     const { fields, previousName } = readUpdateDetails(entry.details);
     return (

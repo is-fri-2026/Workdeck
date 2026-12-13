@@ -1,16 +1,15 @@
-import { UsersRound } from "lucide-react";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/admin/page-header";
 import { StatCard } from "@/components/admin/stat-card";
-import { SURFACE } from "@/components/admin/styles";
 import { ActiveOrdersCard, type ActiveOrderRow } from "@/components/manager/active-orders-card";
 import { CreateOrderSheet } from "@/components/manager/create-order-sheet";
 import { DashboardSparkline, type SparkDay } from "@/components/manager/dashboard-sparkline";
 import { DashboardStatusSplit, type StatusPart } from "@/components/manager/dashboard-status-split";
 import { DashboardTrend } from "@/components/manager/dashboard-trend";
+import { TechnicianWorkloadCard, type WorkloadRow } from "@/components/manager/technician-workload-card";
 import { requireRole } from "@/lib/auth";
 import { compareWithYesterday } from "@/lib/dashboard";
-import { ORDER_STATUS_GROUPS, ORDER_STATUS_LABELS, type OrderStatus } from "@/lib/labels";
+import { ORDER_STATUS_GROUPS, ORDER_STATUS_LABELS, type AvailabilityState, type OrderStatus } from "@/lib/labels";
 import { createClient } from "@/lib/supabase/server";
 import {
   dayRange,
@@ -23,7 +22,6 @@ import {
   sameTimeYesterday,
   todayString,
 } from "@/lib/time";
-import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "Dashboard · Workdeck",
@@ -31,6 +29,8 @@ export const metadata: Metadata = {
 
 const ACTIVE_ROWS = 5;
 const CHART_DAYS = 7;
+/** At demo scale one page of technicians is enough (A-30), as on the calendar. */
+const TECHNICIAN_LIMIT = 50;
 
 /** "/orders?…" with only the given parameters. */
 function ordersHref(values: Record<string, string>): string {
@@ -49,6 +49,33 @@ function statusSplit(
 ): StatusPart[] {
   const counts = new Map((rows ?? []).map((row) => [row.status, row.order_count]));
   return statuses.map((status) => ({ status, label: ORDER_STATUS_LABELS[status], count: counts.get(status) ?? 0 }));
+}
+
+/**
+ * Every active technician with today's workload, least loaded first: by
+ * scheduled minutes, then order count, then name (A-84). A technician with no
+ * order today has no workload row, so they count 0.
+ */
+function workloadRows(
+  technicians: { id: string; full_name: string; specializations: string[] | null; availability: AvailabilityState }[] | null,
+  workload: { technician_id: string; scheduled_minutes: number; order_count: number }[] | null,
+): WorkloadRow[] {
+  const counts = new Map((workload ?? []).map((row) => [row.technician_id, row]));
+  return (technicians ?? [])
+    .map((row) => ({
+      id: row.id,
+      name: row.full_name,
+      specializations: row.specializations ?? [],
+      availability: row.availability,
+      scheduledMinutes: counts.get(row.id)?.scheduled_minutes ?? 0,
+      orderCount: counts.get(row.id)?.order_count ?? 0,
+    }))
+    .sort(
+      (a, b) =>
+        a.scheduledMinutes - b.scheduledMinutes ||
+        a.orderCount - b.orderCount ||
+        a.name.localeCompare(b.name, "en", { sensitivity: "base" }),
+    );
 }
 
 /**
@@ -77,6 +104,8 @@ export default async function ManagerDashboardPage() {
     techniciansResult,
     statusCountsResult,
     urgentCountsResult,
+    teamResult,
+    workloadResult,
   ] = await Promise.all([
     supabase.rpc("get_manager_dashboard", { p_from: todayRange.from, p_to: now.toISOString() }).single(),
     supabase
@@ -102,6 +131,14 @@ export default async function ManagerDashboardPage() {
       .order("full_name"),
     supabase.rpc("get_work_order_counts", {}),
     supabase.rpc("get_work_order_counts", { p_priority: "urgent" }),
+    // Name, specializations and availability of the active technicians (A-84).
+    supabase.rpc("get_team_technicians", {
+      p_day_from: todayRange.from,
+      p_day_to: todayRange.to,
+      p_limit: TECHNICIAN_LIMIT,
+    }),
+    // The same numbers as the calendar's technician column for today (MGR-3, A-84).
+    supabase.rpc("get_technician_workload", { p_from: todayRange.from, p_to: todayRange.to }),
   ]);
 
   if (todayResult.error) throw new Error(`Could not load the dashboard: ${todayResult.error.message}`);
@@ -110,6 +147,8 @@ export default async function ManagerDashboardPage() {
   if (activeResult.error) throw new Error(`Could not load the active orders: ${activeResult.error.message}`);
   if (statusCountsResult.error) throw new Error(`Could not load the status counts: ${statusCountsResult.error.message}`);
   if (urgentCountsResult.error) throw new Error(`Could not load the urgent counts: ${urgentCountsResult.error.message}`);
+  if (teamResult.error) throw new Error(`Could not load the technicians: ${teamResult.error.message}`);
+  if (workloadResult.error) throw new Error(`Could not load the workload: ${workloadResult.error.message}`);
 
   const stats = todayResult.data;
   const yesterday = yesterdayResult.data;
@@ -159,6 +198,7 @@ export default async function ManagerDashboardPage() {
 
   const urgentParts = statusSplit(urgentCountsResult.data, ORDER_STATUS_GROUPS.open);
   const activeParts = statusSplit(statusCountsResult.data, ORDER_STATUS_GROUPS.active);
+  const workload = workloadRows(teamResult.data, workloadResult.data);
 
   const technicians = (techniciansResult.data ?? []).map((row) => ({ id: row.id, name: row.full_name }));
   const firstName = profile.full_name.trim().split(/\s+/)[0];
@@ -240,30 +280,8 @@ export default async function ManagerDashboardPage() {
           totalCount={activeTotal}
           viewAllHref={ordersHref({ status: "active", from: today, to: today })}
         />
-        <WorkloadPlaceholder />
+        <TechnicianWorkloadCard rows={workload} calendarHref={`/calendar?view=day&date=${today}`} />
       </div>
     </div>
-  );
-}
-
-/** The place kept for the workload section (MGR-3), built in a later task (A-46). */
-function WorkloadPlaceholder() {
-  return (
-    <section className={cn(SURFACE, "flex flex-col p-5")} aria-labelledby="workload-title">
-      <div className="flex items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-          <UsersRound className="size-5" aria-hidden="true" />
-        </span>
-        <div className="min-w-0">
-          <h2 id="workload-title" className="text-lg leading-snug font-semibold text-foreground">
-            Technician workload
-          </h2>
-          <p className="mt-0.5 text-sm text-muted-foreground">Scheduled hours and orders per technician.</p>
-        </div>
-      </div>
-      <div className="mt-4 flex flex-1 items-center justify-center rounded-lg border border-dashed border-border bg-muted/40 px-4 py-10 text-center">
-        <p className="text-sm font-medium text-muted-foreground">Coming soon</p>
-      </div>
-    </section>
   );
 }

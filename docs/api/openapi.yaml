@@ -55,11 +55,10 @@ info:
     - **Realtime** (live updates) uses a WebSocket, not HTTP. The private channels are
       `company:{company_id}:orders` (event `order_changed`, managers only) and
       `user:{user_id}:notifications` (event `notification_created`, that user only).
-    - **Planned, not built yet:** `decide_decline_request` (MGR-10),
-      `finish_work_on_behalf` (MGR-11),
+    - **Planned, not built yet:**
       `mark_notifications_read`, `register_push_token`, and `unregister_push_token`
-      (TEC-16, MGR-17), and the Edge Functions `delete-company` (ADM-5), `order-route`
-      (TEC-6), and `send-push` (TEC-16). Their contracts are in `docs/db.md` sections 8 and 9.
+      (TEC-16, MGR-17), and the Edge Functions `order-route` (TEC-6) and `send-push`
+      (TEC-16). Their contracts are in `docs/db.md` sections 8 and 9.
 servers:
   - url: https://{projectRef}.supabase.co
     description: The Workdeck Supabase project
@@ -653,6 +652,90 @@ paths:
       responses:
         '204':
           $ref: '#/components/responses/Done'
+        '400':
+          $ref: '#/components/responses/RuleError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/decide_decline_request:
+    post:
+      tags: [Manager]
+      operationId: decideDeclineRequest
+      summary: Approve or reject a decline request
+      description: |
+        Allowed while the request is `pending` and the order is `waiting` or `scheduled`
+        (MGR-10, AC-5, A-81). Approval removes the technician, and with nobody left the order
+        returns to `new`. Rejection makes the technician `accepted`. The technician gets a
+        `decline_approved` or `decline_rejected` notification (A-82). Raises
+        `invalid_order_state` when the request was already decided.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_request_id, p_approve]
+              properties:
+                p_request_id:
+                  type: string
+                  format: uuid
+                p_approve:
+                  type: boolean
+                  description: '`true` approves the decline, `false` rejects it.'
+      responses:
+        '204':
+          $ref: '#/components/responses/Done'
+        '400':
+          $ref: '#/components/responses/RuleError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /rest/v1/rpc/finish_work_on_behalf:
+    post:
+      tags: [Manager]
+      operationId: finishWorkOnBehalf
+      summary: Finish work for an assigned technician
+      description: |
+        Allowed on a `waiting`, `scheduled` or `in_progress` order once the appointment start has
+        passed, for a technician who has not finished (MGR-11, AC-9, A-13, A-83). Entered times
+        count in statistics like measured times, and `started_by` / `finished_by` record the
+        manager. The technician becomes `accepted`, an open break on the order ends at the finish,
+        and a pending decline request closes as `rejected`. Nobody is notified. Raises
+        `appointment_not_started` before the start, `invalid_time` for a finish in the future or
+        before the start, `invalid_input` when the start is missing for a technician who never
+        started, `invalid_order_state` when the start is sent for a technician who already
+        started, and `no_signature_reason_required` when the finish closes the last open part,
+        no signature exists, and the reason is blank.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [p_order_id, p_technician_id, p_finished_at]
+              properties:
+                p_order_id:
+                  type: string
+                  format: uuid
+                p_technician_id:
+                  type: string
+                  format: uuid
+                p_finished_at:
+                  type: string
+                  format: date-time
+                  description: Not in the future and not before the start.
+                p_started_at:
+                  type: [string, 'null']
+                  format: date-time
+                  description: Required when the technician never started, and `null` otherwise.
+                p_no_signature_reason:
+                  type: [string, 'null']
+                  description: Required when this finish closes the last open part and no signature exists.
+      responses:
+        '200':
+          description: The order's status after the change, `in_progress` or `completed`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderStatus'
         '400':
           $ref: '#/components/responses/RuleError'
         '401':
@@ -1652,6 +1735,62 @@ paths:
           $ref: '#/components/responses/FunctionServerError'
         '502':
           $ref: '#/components/responses/FunctionBadGateway'
+  /functions/v1/delete-company:
+    post:
+      tags: [Accounts]
+      operationId: deleteCompany
+      summary: Permanently delete a company
+      description: |
+        The system administrator permanently deletes a company after typing its name (ADM-5).
+        The company, its accounts, orders, photos, and signatures are removed (AC-18), and a
+        `company_deleted` entry is logged. The name must match exactly after trimming, letter
+        case included, or the call fails with `name_mismatch` and nothing is removed. If an
+        Auth user cannot be removed afterwards, the call still succeeds and names it in
+        `leftover_user_ids`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [company_id, confirm_name]
+              properties:
+                company_id:
+                  type: string
+                  format: uuid
+                confirm_name:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                  description: The company name, typed by the administrator.
+      responses:
+        '200':
+          description: The deleted company.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [company_id]
+                properties:
+                  company_id:
+                    type: string
+                    format: uuid
+                  leftover_user_ids:
+                    type: array
+                    items:
+                      type: string
+                      format: uuid
+                    description: Auth users that could not be removed. They have no profile and see no data.
+        '400':
+          $ref: '#/components/responses/FunctionBadRequest'
+        '401':
+          $ref: '#/components/responses/FunctionUnauthorized'
+        '403':
+          $ref: '#/components/responses/FunctionForbidden'
+        '404':
+          $ref: '#/components/responses/FunctionNotFound'
+        '500':
+          $ref: '#/components/responses/FunctionServerError'
   /functions/v1/change-password:
     post:
       tags: [Accounts]
@@ -1741,6 +1880,57 @@ paths:
           $ref: '#/components/responses/FunctionForbidden'
         '409':
           $ref: '#/components/responses/FunctionConflict'
+        '422':
+          $ref: '#/components/responses/FunctionUnprocessable'
+        '429':
+          $ref: '#/components/responses/FunctionRateLimited'
+        '500':
+          $ref: '#/components/responses/FunctionServerError'
+  /functions/v1/change-own-password:
+    post:
+      tags: [Accounts]
+      operationId: changeOwnPassword
+      summary: Change my password
+      description: |
+        A signed-in, active user changes their own password in profile settings (MGR-18, A-79).
+        The current password is checked first (`wrong_password`). The new password is 8 to 72
+        characters, and one equal to the current password is refused (`same_password`). This
+        session continues, and the user's other sessions end. For a manager the change is written
+        to the activity log as `password_changed` (A-80).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password:
+                  type: string
+                  minLength: 1
+                  maxLength: 72
+                new_password:
+                  type: string
+                  minLength: 8
+                  maxLength: 72
+      responses:
+        '200':
+          description: The password was changed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user_id]
+                properties:
+                  user_id:
+                    type: string
+                    format: uuid
+        '400':
+          $ref: '#/components/responses/FunctionBadRequest'
+        '401':
+          $ref: '#/components/responses/FunctionUnauthorized'
+        '403':
+          $ref: '#/components/responses/FunctionForbidden'
         '422':
           $ref: '#/components/responses/FunctionUnprocessable'
         '429':
@@ -2003,7 +2193,7 @@ components:
           schema:
             $ref: '#/components/schemas/PostgrestError'
     FunctionBadRequest:
-      description: The body is not valid (`invalid_input`).
+      description: The body is not valid (`invalid_input`), or the typed company name does not match (`name_mismatch`).
       content:
         application/json:
           schema:
@@ -2184,7 +2374,7 @@ components:
       enum: [order_assigned, order_edited, order_cancelled, decline_requested, decline_approved, decline_rejected]
     ActivityAction:
       type: string
-      enum: [company_created, company_updated, user_created, user_deactivated, password_reset, password_changed, signed_in]
+      enum: [company_created, company_updated, user_created, user_deactivated, password_reset, password_changed, signed_in, company_deleted]
     Weekday:
       type: integer
       minimum: 1

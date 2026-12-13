@@ -274,7 +274,7 @@ Route groups in `apps/web/src/app/` separate the roles: `(auth)`, `(admin)`, and
 
 | Route | Group | Who | Since |
 | --- | --- | --- | --- |
-| `/login`, `/sign-out` | `(auth)` | Everyone | Task 001 |
+| `/login`, `/sign-in`, `/sign-out` | `(auth)` | Everyone | Task 001 |
 | `/change-password` | `(auth)` | Any web account with a temporary password. Every other page sends such an account here first. | Task 002 |
 | `/admin`, `/admin/companies/[id]`, `/admin/managers`, `/admin/activity` | `(admin)` | System administrator | Task 002 |
 | `/dashboard` | `(manager)` | Manager. Metric cards that open filtered orders, today's active orders, and New work order. | Task 006 (a placeholder since Task 002) |
@@ -293,6 +293,7 @@ Admin list filters live in the URL (`q`, `manager`, `status`, `company`, `action
 - **On the server:** use `getClaims()`, or `getUser()` when a fresh record is needed. Never trust `getSession()`.
 - **Role check:** `requireRole()` reads the caller's `profiles` row and is wrapped in React `cache`. Every page and Server Action calls it, because a layout does not re-render on every client navigation.
 - **Role check results:** a temporary password redirects to the password change screen, a technician is signed out with a message (AC-2), and an administrator or manager on the other role's routes goes to their own area.
+- **Sign-in:** `POST /sign-in` is a Route Handler, not a Server Action. A Server Action that sets a cookie makes Next.js re-render `/login`, which redirects a signed-in visitor at once and would remove the sign-in loader. The handler checks that the `Origin` matches the host, as a Server Action does, and returns the account's home. The form shows the loader and navigates there.
 - **Keys:** the web app holds only the publishable key, so the secret key never reaches Next.js or Vercel.
 
 ### 7.3 Reading and writing

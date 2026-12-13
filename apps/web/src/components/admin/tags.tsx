@@ -13,6 +13,7 @@ import {
   LockKeyhole,
   LogIn,
   PencilLine,
+  Trash2,
   UserPlus,
   UserRoundX,
   UserX,
@@ -28,6 +29,7 @@ const NEUTRAL = "bg-muted text-muted-foreground";
 const ACTION_ICONS: Record<ActivityAction, LucideIcon> = {
   company_created: Building2,
   company_updated: PencilLine,
+  company_deleted: Trash2,
   user_created: UserPlus,
   user_deactivated: UserX,
   password_reset: KeyRound,

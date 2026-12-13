@@ -1,10 +1,13 @@
+import Image from "next/image";
 import { cn } from "@/lib/utils";
+import markSrc from "./workdeck-mark.png";
 
+// The mark is 512x317 and fills its whole box, so height drives the size.
 const SIZES = {
-  xs: { text: "gap-1.5 text-[13px]", mark: "h-3 w-4" },
-  sm: { text: "gap-2 text-lg", mark: "h-4.5 w-6" },
-  md: { text: "gap-3 text-[32px]", mark: "h-8 w-10" },
-  lg: { text: "gap-3.5 text-[40px]", mark: "h-10 w-12" },
+  xs: { text: "gap-1.5 text-[13px]", mark: "h-2.5" },
+  sm: { text: "gap-2 text-lg", mark: "h-4" },
+  md: { text: "gap-3 text-[32px]", mark: "h-7" },
+  lg: { text: "gap-3.5 text-[40px]", mark: "h-9" },
 } as const;
 
 type LogoProps = {
@@ -25,18 +28,12 @@ export function Logo({ size = "sm", inverted = false, className }: LogoProps) {
         className,
       )}
     >
-      <svg
-        viewBox="0 0 40 32"
+      <Image
+        src={markSrc}
+        alt=""
         aria-hidden="true"
-        className={cn("shrink-0 text-primary", SIZES[size].mark)}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={6}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M4 5 12 27 20 11 28 27 36 5" />
-      </svg>
+        className={cn("w-auto shrink-0", SIZES[size].mark)}
+      />
       Workdeck
     </span>
   );

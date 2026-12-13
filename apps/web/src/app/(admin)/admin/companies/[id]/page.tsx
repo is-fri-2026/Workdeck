@@ -7,6 +7,7 @@ import { z } from "zod";
 import { ACTIVITY_COLUMNS, ActivityTable } from "@/components/admin/activity-table";
 import { AddManagerDialog } from "@/components/admin/add-manager-dialog";
 import { CompanyFormDialog } from "@/components/admin/company-form-dialog";
+import { DeleteCompanyButton } from "@/components/admin/delete-company-button";
 import { EmptyState } from "@/components/admin/empty-state";
 import { ManagerActions } from "@/components/admin/manager-actions";
 import { PageHeader } from "@/components/admin/page-header";
@@ -40,7 +41,7 @@ const RECENT_ACTIVITY = 10;
 const HEAD = "h-11 px-4 text-[13px] font-semibold text-muted-foreground first:pl-5 last:pr-5";
 const CELL = "px-4 py-3.5 align-middle first:pl-5 last:pr-5";
 
-/** One company: its details, managers, and recent activity (ADM-3, ADM-4). */
+/** One company: its details, managers, and recent activity (ADM-3, ADM-4, ADM-5). */
 export default async function CompanyPage({ params }: PageProps<"/admin/companies/[id]">) {
   await requireRole("system_admin");
 
@@ -101,12 +102,20 @@ export default async function CompanyPage({ params }: PageProps<"/admin/companie
           </span>
         }
         actions={
-          <CompanyFormDialog
-            mode="edit"
-            trigger="page"
-            companyId={company.id}
-            initialValues={companyToValues(company)}
-          />
+          <>
+            <CompanyFormDialog
+              mode="edit"
+              trigger="page"
+              companyId={company.id}
+              initialValues={companyToValues(company)}
+            />
+            <DeleteCompanyButton
+              companyId={company.id}
+              name={company.name}
+              managerCount={company.manager_count}
+              technicianCount={company.technician_count}
+            />
+          </>
         }
       />
 

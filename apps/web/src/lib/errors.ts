@@ -40,10 +40,17 @@ export type ErrorCode =
   | "invalid_technician"
   | "order_not_found"
   | "invalid_order_state"
+  | "appointment_not_started"
+  | "invalid_time"
+  | "no_signature_reason_required"
   | "open_orders_exist"
+  | "name_mismatch"
   | "email_exists"
+  | "same_email"
+  | "wrong_password"
   | "weak_password"
   | "same_password"
+  | "rate_limited"
   | "ban_failed"
   | "unexpected";
 
@@ -56,10 +63,17 @@ const ERROR_MESSAGES: Record<ErrorCode, string> = {
   invalid_technician: "A selected technician is no longer active. Reload the page and try again.",
   order_not_found: "This work order no longer exists.",
   invalid_order_state: "This work order can no longer be changed in its current status. Reload the page.",
+  appointment_not_started: "The appointment has not started yet. Reload the page.",
+  invalid_time: "Check the times. The finish can't be in the future or before the start.",
+  no_signature_reason_required: "Enter a reason for no signature.",
   open_orders_exist: "This technician has open work orders. Reassign or finish them first.",
+  name_mismatch: "The company name does not match. Type it exactly as shown.",
   email_exists: "An account with this email already exists.",
+  same_email: "This is already your email. Enter a different one.",
+  wrong_password: "Current password is incorrect.",
   weak_password: "This password is too weak. Choose a longer one.",
   same_password: "Choose a password that is different from your temporary password.",
+  rate_limited: "Too many attempts. Try again in a few minutes.",
   ban_failed:
     "The account was deactivated, but blocking its sign-in failed. Try again in a moment.",
   unexpected: "Something went wrong. Try again.",

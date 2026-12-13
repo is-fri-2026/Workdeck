@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Sparkles,
   TriangleAlert,
+  X,
 } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 import { PRIMARY_ACTION, SECONDARY_ACTION } from "@/components/admin/styles";
@@ -33,6 +34,8 @@ type AiOrderProposalProps = {
   onEdit: () => void;
   onCreate: () => void;
   onSwap: (alternativeIndex: number) => void;
+  onAdd: (alternativeIndex: number) => void;
+  onRemove: (technicianId: string) => void;
   onUseSlot: () => void;
 };
 
@@ -50,6 +53,8 @@ export function AiOrderProposal({
   onEdit,
   onCreate,
   onSwap,
+  onAdd,
+  onRemove,
   onUseSlot,
 }: AiOrderProposalProps) {
   const problems = useMemo(() => proposalProblems(proposal), [proposal]);
@@ -173,7 +178,26 @@ export function AiOrderProposal({
           ) : (
             <ul className="flex flex-col gap-2">
               {technicians.map((technician) => (
-                <TechnicianItem key={technician.id} technician={technician} date={fields.date} />
+                <TechnicianItem
+                  key={technician.id}
+                  technician={technician}
+                  date={fields.date}
+                  action={
+                    technicians.length > 1 &&
+                    technician.id !== proposal.fixedTechnicianId && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={() => onRemove(technician.id)}
+                        disabled={busy}
+                        aria-label={`Remove ${technician.name}`}
+                      >
+                        <X />
+                      </Button>
+                    )
+                  }
+                />
               ))}
             </ul>
           )}
@@ -188,20 +212,41 @@ export function AiOrderProposal({
                     technician={alternative}
                     date={fields.date}
                     action={
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => onSwap(index)}
-                        disabled={busy}
-                        aria-label={
-                          technicians[0]
-                            ? `Swap in ${alternative.name} for ${technicians[0].name}`
-                            : `Assign ${alternative.name}`
-                        }
-                      >
-                        {technicians[0] ? "Swap" : "Assign"}
-                      </Button>
+                      technicians[0] ? (
+                        <div className="flex shrink-0 gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => onSwap(index)}
+                            disabled={busy}
+                            aria-label={`Swap in ${alternative.name} for ${technicians[0].name}`}
+                          >
+                            Swap
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => onAdd(index)}
+                            disabled={busy}
+                            aria-label={`Add ${alternative.name}`}
+                          >
+                            Add
+                          </Button>
+                        </div>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => onSwap(index)}
+                          disabled={busy}
+                          aria-label={`Assign ${alternative.name}`}
+                        >
+                          Assign
+                        </Button>
+                      )
                     }
                   />
                 ))}
