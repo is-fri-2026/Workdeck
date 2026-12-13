@@ -121,7 +121,7 @@ export type AgentStep = { label: string; detail: string };
 export type OrderProposal = {
   fields: ProposalFields;
   technicians: ProposalTechnician[];
-  /** Other free technicians, best first, that the manager can swap in (A-55). */
+  /** Other free technicians, best first, that the manager can swap in or add (A-55). */
   alternatives: ProposalTechnician[];
   /** Overlaps of the proposed technicians, computed in code. Only a technician fixed by the profile can have any. */
   conflicts: ProposalConflict[];

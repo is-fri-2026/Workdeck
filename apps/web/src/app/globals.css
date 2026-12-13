@@ -147,3 +147,26 @@
     @apply font-sans;
   }
 }
+
+/* The sign-in loader ring (components/brand/screen-loader.tsx): fills once, then stays full. */
+@keyframes screen-loader-ring {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.screen-loader-ring {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: screen-loader-ring 1s ease-in-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .screen-loader-ring {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}

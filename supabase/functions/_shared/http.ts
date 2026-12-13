@@ -10,11 +10,14 @@ const DATABASE_CODES = new Set([
   "manager_limit_reached",
   "invalid_input",
   "open_orders_exist",
+  "name_mismatch",
 ]);
 
 const STATUS: Record<string, number> = {
   invalid_input: 400,
+  name_mismatch: 400,
   not_authorized: 403,
+  wrong_password: 403,
   company_not_found: 404,
   method_not_allowed: 405,
   manager_limit_reached: 409,
@@ -22,6 +25,7 @@ const STATUS: Record<string, number> = {
   email_exists: 409,
   weak_password: 422,
   same_password: 422,
+  rate_limited: 429,
   ban_failed: 502,
   unexpected: 500,
 };

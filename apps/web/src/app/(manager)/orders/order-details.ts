@@ -26,8 +26,8 @@ export type OrderTechnicianDetail = {
   /** The start or the finish was entered by a manager (PRD 8). */
   enteredByManager: boolean;
   comment: string | null;
-  /** The reason of an open decline request. */
-  declineReason: string | null;
+  /** The open decline request, which the manager approves or rejects (MGR-10). */
+  declineRequest: { id: string; reason: string } | null;
 };
 
 export type OrderDetails = {
@@ -93,7 +93,7 @@ export async function loadOrderDetails(orderId: string): Promise<OrderDetails | 
       .maybeSingle(),
     supabase
       .from("order_decline_requests")
-      .select("technician_id, reason")
+      .select("id, technician_id, reason")
       .eq("work_order_id", orderId)
       .eq("status", "pending"),
   ]);
@@ -106,7 +106,9 @@ export async function loadOrderDetails(orderId: string): Promise<OrderDetails | 
     ? await supabase.from("profiles").select("id, full_name").in("id", profileIds)
     : { data: [] };
   const names = new Map((profiles ?? []).map((profile) => [profile.id, profile.full_name]));
-  const declines = new Map((declineResult.data ?? []).map((row) => [row.technician_id, row.reason]));
+  const declines = new Map(
+    (declineResult.data ?? []).map((row) => [row.technician_id, { id: row.id, reason: row.reason }]),
+  );
 
   const photoRows = photosResult.data ?? [];
   const signature = signatureResult.data;
@@ -153,7 +155,7 @@ export async function loadOrderDetails(orderId: string): Promise<OrderDetails | 
         (row.started_by !== null && row.started_by !== row.technician_id) ||
         (row.finished_by !== null && row.finished_by !== row.technician_id),
       comment: row.comment,
-      declineReason: declines.get(row.technician_id) ?? null,
+      declineRequest: declines.get(row.technician_id) ?? null,
     })),
     checklist: (checklistResult.data ?? []).map((row) => ({ id: row.id, label: row.label, done: row.done_at !== null })),
     photos: photoRows.map((row) => ({ id: row.id, slot: row.slot, url: urlByPath.get(row.storage_path) ?? null })),

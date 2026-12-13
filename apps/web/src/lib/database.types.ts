@@ -919,6 +919,22 @@ export type Database = {
         }
         Returns: string
       }
+      company_delete: {
+        Args: {
+          p_actor_id: string
+          p_company_id: string
+          p_confirm_name: string
+        }
+        Returns: undefined
+      }
+      company_prepare_deletion: {
+        Args: {
+          p_actor_id: string
+          p_company_id: string
+          p_confirm_name: string
+        }
+        Returns: string[]
+      }
       create_work_order: {
         Args: {
           p_category: Database["public"]["Enums"]["order_category"]
@@ -935,9 +951,23 @@ export type Database = {
         }
         Returns: string
       }
+      decide_decline_request: {
+        Args: { p_approve: boolean; p_request_id: string }
+        Returns: undefined
+      }
       end_break: { Args: Record<PropertyKey, never>; Returns: undefined }
       finish_work: {
         Args: { p_order_id: string }
+        Returns: Database["public"]["Enums"]["order_status"]
+      }
+      finish_work_on_behalf: {
+        Args: {
+          p_finished_at: string
+          p_no_signature_reason?: string
+          p_order_id: string
+          p_started_at?: string
+          p_technician_id: string
+        }
         Returns: Database["public"]["Enums"]["order_status"]
       }
       get_admin_companies: {
@@ -1266,6 +1296,7 @@ export type Database = {
         | "password_reset"
         | "password_changed"
         | "signed_in"
+        | "company_deleted"
       app_role: "system_admin" | "manager" | "technician"
       availability_state: "on_site" | "on_break" | "available"
       confirmation_state: "pending" | "accepted" | "decline_requested"
@@ -1428,6 +1459,7 @@ export const Constants = {
         "password_reset",
         "password_changed",
         "signed_in",
+        "company_deleted",
       ],
       app_role: ["system_admin", "manager", "technician"],
       availability_state: ["on_site", "on_break", "available"],
