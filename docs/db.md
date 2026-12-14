@@ -101,7 +101,8 @@ create type public.notification_type as enum (
   'order_cancelled',
   'decline_requested',
   'decline_approved',
-  'decline_rejected'
+  'decline_rejected',
+  'order_completed'
 );
 ```
 
@@ -1036,6 +1037,48 @@ from public;
 grant execute on function private.app_timezone() to authenticated, service_role;
 ```
 
+`notify_order_completed` sends "Work order completed" to the company's active managers (A-85). The technician writes in section 8.3 call it on the change from `in_progress` to `completed`, so it is sent once per order. It builds the body with `private.order_notification_body`, the same `WO-00042 · <job title> · 14 Dec, 09:00` format as the other order notifications. Added in the `notifications_order_completed_part2_functions` migration (task 014).
+
+```sql
+create function private.notify_order_completed(p_order_id uuid)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_order public.work_orders;
+  v_managers uuid[];
+begin
+  select * into v_order
+  from public.work_orders wo
+  where wo.id = p_order_id;
+
+  if not found then
+    return;
+  end if;
+
+  select coalesce(array_agg(p.id), '{}')
+  into v_managers
+  from public.profiles p
+  where p.company_id = v_order.company_id
+    and p.role = 'manager'
+    and p.deactivated_at is null;
+
+  if cardinality(v_managers) > 0 then
+    perform private.notify(
+      v_managers,
+      p_order_id,
+      'order_completed',
+      'Work order completed',
+      private.order_notification_body(v_order.order_code, v_order.job_title, v_order.scheduled_start)
+    );
+  end if;
+end;
+$$;
+
+revoke all on function private.notify_order_completed(uuid) from public;
+```
+
 ### 5.2 Table triggers
 
 ```sql
@@ -1525,6 +1568,7 @@ Rules for `finish_work_on_behalf`:
 - `work_seconds` comes from `private.personal_work_seconds`, so entered times count in statistics like measured times (PRD section 8).
 - The technician's `confirmation` becomes `accepted`, and a pending decline request closes as `rejected`.
 - If this closes the last open part and no signature exists, `p_no_signature_reason` is required and is written to `order_signatures`.
+- Sends nothing, even when it completes the order (A-85).
 
 ### 8.3 Technician writes
 
@@ -1535,15 +1579,15 @@ Rules for `finish_work_on_behalf`:
 | `accept_order(p_order_id uuid) returns void` | Own confirmation is `pending`; order is `waiting` or `in_progress` | Sets `accepted` and refreshes the status. |
 | `request_decline(p_order_id uuid, p_reason text) returns void` | Own confirmation is `pending` or `accepted`; order is `waiting` or `scheduled` (A-6) | Sets `decline_requested`, adds a request, refreshes the status, and sends `decline_requested` to the company's active managers. |
 | `start_work(p_order_id uuid) returns void` | Own confirmation is `accepted`; own state is `not_started`; order is `scheduled` or `in_progress` (A-4); no running clock (A-5) and no open break | Sets `working`, `started_at`, and `started_by`, then refreshes the status. |
-| `finish_work(p_order_id uuid) returns order_status` | Own state is `working` or `on_break`; order is `in_progress` | Ends any open break, saves `work_seconds`, and refreshes the status. The app prompts for a signature when the returned status is still `in_progress` and everyone has finished (A-12). |
+| `finish_work(p_order_id uuid) returns order_status` | Own state is `working` or `on_break`; order is `in_progress` | Ends any open break, saves `work_seconds`, and refreshes the status. The app prompts for a signature when the returned status is still `in_progress` and everyone has finished (A-12). When the last Finish completes the order, because a signature or reason already exists, it sends `order_completed` to the company's active managers (A-85). An earlier Finish on an order with several technicians sends nothing. |
 | `start_break() returns uuid` | No open break | Adds a break. If a clock is running, sets `on_break` and links the order. |
 | `end_break() returns void` | A break is open | Ends the break. A linked order's state returns to `working`. |
 | `set_checklist_item(p_item_id uuid, p_done boolean) returns void` | Order is `in_progress` | Sets or clears `done_at` and `done_by`. The checklist is locked once `completed`. |
 | `set_my_comment(p_order_id uuid, p_comment text) returns void` | Field edits open | Updates the caller's own `comment`. |
 | `add_order_photo(p_order_id uuid, p_storage_path text) returns uuid` | Field edits open | Checks that the path belongs to this order and the object exists, takes a free slot, or raises `photo_limit_reached`. |
 | `remove_order_photo(p_photo_id uuid) returns text` | Field edits open | Deletes the row and returns the path for Storage removal. Any technician on the order can do this. |
-| `record_signature(p_order_id uuid, p_storage_path text, p_signer_name text) returns text` | Field edits open | Inserts or replaces the row, refreshes the status, and returns the old path or `null`. |
-| `record_no_signature(p_order_id uuid, p_reason text) returns text` | Field edits open. A manager of the company can also call it on an `in_progress` order where everyone has finished. | Same as above, with a reason. |
+| `record_signature(p_order_id uuid, p_storage_path text, p_signer_name text) returns text` | Field edits open | Inserts or replaces the row, refreshes the status, and returns the old path or `null`. Sends `order_completed` to the company's active managers only when the status changes from `in_progress` to `completed` (A-85). A correction in the 1-hour window sends nothing. |
+| `record_no_signature(p_order_id uuid, p_reason text) returns text` | Field edits open. A manager of the company can also call it on an `in_progress` order where everyone has finished. | Same as above, with a reason. Sends `order_completed` the same way, on the technician path only. The manager path sends nothing (A-85). |
 
 ### 8.4 Shared writes
 

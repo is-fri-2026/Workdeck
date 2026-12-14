@@ -1309,6 +1309,7 @@ export type Database = {
         | "decline_requested"
         | "decline_approved"
         | "decline_rejected"
+        | "order_completed"
       order_category:
         | "service"
         | "installation"
@@ -1473,6 +1474,7 @@ export const Constants = {
         "decline_requested",
         "decline_approved",
         "decline_rejected",
+        "order_completed",
       ],
       order_category: [
         "service",
