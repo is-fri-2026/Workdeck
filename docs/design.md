@@ -157,6 +157,7 @@ Interactive states should be immediately recognizable: hover changes surface or 
 - Standard control height should feel comfortable for repeated desktop use on the web and for touch use on Android; use consistent heights within the same form.
 - Focus uses a blue border plus a soft outer ring. Error states use red border and a concise text explanation, not color alone.
 - Leading and trailing icons are secondary to the field value and use a muted slate color.
+- On Android, the keyboard never covers the field being typed in: the form scrolls so the focused field sits 24 dp above the keyboard, as it opens and when focus moves to another field.
 - Checkboxes and radio controls have a clear checked state, a visible focus state, and adequately sized click targets. Touch targets on Android are at least 48 dp.
 
 ### 5.4 Tables and data rows
@@ -208,15 +209,18 @@ Each assigned technician has a confirmation state and a work state (`docs/PRD.md
 
 - **Urgent work order card:** On Android, a card for an `Urgent` order that is not `Completed` uses the Urgent background `#FEF2F2` with an Urgent foreground `#DC2626` border. Text colors do not change, and the Urgent badge stays.
 - **Unread notification:** Brand blue at 15% as the row fill, with a 4 dp brand blue left border, a bold title, and a brand blue dot.
+- **Urgent notification:** On Android, a notification about an `Urgent` order that is not `Completed` or `Cancelled` uses the urgent card colors: Urgent background `#FEF2F2`, an Urgent foreground `#DC2626` border, and its icon in the Urgent foreground on a white tile. When unread, the left border grows to 4 dp in the same red, and the bold title and brand blue dot stay.
+- **Notification for an order that is no longer yours:** On Android, when the technician can no longer open the order, for example after a manager removed them from it, the row uses the muted surface `#F1F5F9` with a secondary-text title, has no chevron, and says "Order no longer available". This gray treatment wins over the urgent and unread fills. When unread, it keeps a 4 dp gray left border, the bold title, and the brand blue dot.
 
 ### 5.10 Android tab headers and dialogs
 
 - **Tab headers:** Home, Calendar, Statistics, and Profile have deep navy headers of the same height, set by the tallest of Home, Calendar, and Statistics, so the navy area does not jump when switching tabs. Profile follows that height but never sets it, and grows only if its own content needs more room. Statistics carries its period switch in the header: white at 10% for the track, brand blue for the selected segment with a bold white label, and white at 80% for the others.
 - **Heading position:** Every navy tab header starts with the brand bar (logo, "Workdeck", bell), and its 24 sp bold heading sits 16 dp below it, so the heading is at the same place on every tab.
 - **Calendar header:** the brand bar, then "Calendar" with the status info button on the right of the same line, then the month button, then the week. The month button is 32 dp high with a 48 dp hit area.
-- **Profile header:** the brand bar, then "My profile", then the avatar with the role badge, name, and up to 3 specialization tags to its right. The name stays on one line and ends with an ellipsis when it is too long; screen readers still read the full name. The tags stay on one line and scroll sideways, so the header keeps the shared height. An info button on the far right, under the bell and on the heading line, opens a "My details" popup with company, email, and phone, each with an icon.
+- **Profile header:** the brand bar, then "My profile", then a 72 dp avatar with the role badge under it. To its right are the name and up to 3 specialization tags, one tag per line. The name and each tag stay on one line and end with an ellipsis when too long; screen readers still read the full text. With 3 tags the row is 100 dp, so the header keeps the shared height, and with fewer tags the right column is centred on the avatar. An info button on the far right, under the bell and on the heading line, opens a "My details" popup with company, email, and phone, each with an icon.
 - **Home counters:** Assigned sits on brand blue and Completed on green `#15803D`, both with white labels. Completed borrows the Installation foreground (section 2.4) as a named exception to rule 9.3, because white text on the Completed status green `#059669` reaches only 3.8:1. Open keeps the quiet white-at-10% tile.
 - **Seven-column rows:** the Calendar week strip and the month picker's day grid let their text grow with the system font size only up to 1.3×, so a weekday or day number never breaks inside a column.
+- **Tab bar:** icons only, without text labels. The active tab's icon is brand blue and the others are secondary text color. Each tab keeps its name ("Home", "Calendar", "Statistics", "Profile") for screen readers.
 - **Dialogs:** A dialog spans the screen width minus 16 dp on each side, up to 512 dp. Its content never sets the width, so buttons and grids inside it keep their space at larger display and font sizes.
 
 ## 6. Iconography and imagery

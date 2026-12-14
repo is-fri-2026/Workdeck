@@ -15,6 +15,10 @@ One Edge Function bug is fixed (the error shown when an email is already taken).
 
 There is **no database schema change**. Specializations already exist in `profiles.specializations`. The web app sets them, and this task only shows them.
 
+**Follow-up, 2026-12-14 (F29–F31):** notifications. This adds one database change: the `order_completed` notification type and the functions that send it (Step 10). The web side was done in web task 014 (PR #12). This task changes no web file.
+
+**Second follow-up, 2026-12-14 (F32–F34):** the keyboard on form screens, the Profile header and the tab bar. This adds one dependency, `react-native-keyboard-controller` (Step 11), and no database change.
+
 The interface stays in English (AC-19). The Slovenian review items are listed below with their English wording.
 
 | # | Fix (from review) | Where |
@@ -47,6 +51,12 @@ The interface stays in English (AC-19). The Slovenian review items are listed be
 | F26 | Popups don't squeeze their buttons or break words, also with a larger display size or font in Android settings | All popups |
 | F27 | You can't start an order while another one is active, so add a button at the bottom right (above the Profile tab) that opens the active order | Home, Calendar |
 | F28 | The month selector sits under the "Calendar" title, with the week under it, for a cleaner header | Calendar |
+| F29 | The manager gets a notification when a technician completes an order and when a technician requests to decline. The technician gets one when the manager approves or rejects the request | Database, web notification center |
+| F30 | A technician removed from an order still sees its notifications. Gray them out, so the order reads as no longer theirs | Notifications |
+| F31 | Notifications about urgent orders are red | Notifications |
+| F32 | The keyboard moves the text field up (at sign-in), so the field is always visible while the keyboard is open | Sign-in, first password change, Change email, Change password |
+| F33 | Smaller avatar on Profile (the name too if needed), and the specializations one under another, without making the navy header taller. Adapt to the specializations | Profile |
+| F34 | The navigation bar shows only icons, not their labels (a house, no "Home") | Tab bar |
 
 ## 2. Conflicts with the current docs
 
@@ -57,6 +67,10 @@ The interface stays in English (AC-19). The Slovenian review items are listed be
 | design.md 5.1: primary button has a "white semibold label" | F7 | The fix wins. Primary labels are bold. |
 | design.md intro and rule 9.6: the document prescribes no layout | F25, F28 | The tab headers must line up across tabs, so section 5.10 is the one named exception. |
 | design.md rule 9.3: status, priority and category colors stay separate | F19 | The Completed counter borrows the Installation green as a named exception in 5.10 (decision 8). |
+| PRD section 9: no notification when an order is completed | F29 | The fix wins. Add the event to PRD section 9 and decision A-85. A-77 to A-84 are already taken on `main`. |
+| Section 7 of this task: no change to the web app | F29 | Still true for this task. The web work is listed in section 7 for the web app owner. |
+| Decision 14 and design.md 5.10: 96 dp avatar, the role badge beside it, tags on one line that scroll sideways | F33 | The fix wins. Decision 23 replaces that part of decision 14, and design.md 5.10 is updated. |
+| Section 4: no new dependencies | F32 | `react-native-keyboard-controller` is added, with a Tech.md entry (decision 22). |
 
 ## 3. Confirmed decisions (with Amil, 2026-12-04)
 
@@ -98,8 +112,8 @@ Items 1–5, 11 and 16 are PRD section 13 decisions A-70 to A-76, in their own t
     - Every header starts with the Workdeck bar (logo, "Workdeck", bell), and its 24 sp bold heading sits 16 dp below it, so the heading is at the same place on every tab.
     - Statistics moves its Today / This week / This month switch into the navy header, so its header is as tall as the others without empty space.
 14. **Profile layout (F12, F13, F15, F16):**
-    - **Navy area:** the Workdeck bar, then "My profile", then the 96 dp avatar. To its right: the role badge ("Technician"), the name, and up to 3 specialization tags.
-    - **Fitting the shared height:** the name stays on one line and ends with "…" when it is too long; TalkBack still reads the full name. The tags stay on one line and scroll sideways.
+    - **Navy area:** the Workdeck bar, then "My profile", then the 96 dp avatar. To its right: the role badge ("Technician"), the name, and up to 3 specialization tags. *Changed by decision 23.*
+    - **Fitting the shared height:** the name stays on one line and ends with "…" when it is too long; TalkBack still reads the full name. The tags stay on one line and scroll sideways. *Changed by decision 23.*
     - **Details:** an (i) button on the far right, under the bell and on the "My profile" line, opens a "My details" popup with company (building icon), email and phone. There is no separate details section on the screen. The menu items, Help & support and Sign out are otherwise unchanged.
 15. **Calendar header (F5, F28):**
     - From the top: the Workdeck bar, "Calendar" with the (i) button on the right of the same line, the month button, then the week.
@@ -113,9 +127,39 @@ Items 1–5, 11 and 16 are PRD section 13 decisions A-70 to A-76, in their own t
     - The text of the two 7-column rows, the Calendar week strip and the month picker's day grid, grows with the system font size only up to 1.3×, so a weekday or a day number never breaks inside its column.
 18. **Links (F4, F9):** when no app on the phone can open a `tel:` or `mailto:` link (no dialer, no mail app), a muted line under the tapped item reads "No app on this phone can open this." This applies to the order contact number and the two Help & support rows.
 
+Items 19–21 were confirmed with Amil on 2026-12-14. Item 19 is PRD decision A-85.
+
+19. **Order completed (F29):**
+    - Managers get "Work order completed" when a technician's action completes the order. That is either the last Finish, when a signature or reason already exists, or the signature or no-signature reason that closes an order where everyone has finished.
+    - The body is `WO-00042 · <job title> · 12 Nov, 09:00`, like the other order notifications. The recipients are the company's active managers, the same as for a decline request.
+    - Nothing is sent when a manager finishes on a technician's behalf or records the reason, or for a correction in the 1-hour window.
+    - Decline requests already notify the managers (`request_decline`), and the decision already notifies the technician (`decide_decline_request`, A-82). Both were checked live and need no change.
+20. **Removed from the order (F30):**
+    - Removing a technician (an approved decline, a replacement, or an unassign) does not delete their notifications, and no new ones arrive for that order. RLS hides the order, so the old ones can no longer open it.
+    - They stay in the list, grayed out: muted fill, a secondary-text title, no chevron, and "Order no longer available". Tapping one still marks it read and opens nothing.
+    - Gray wins over red and over the unread fill. An unread gray row keeps a gray 4 dp left border, the bold title and the blue dot.
+21. **Urgent (F31):**
+    - A notification about an Urgent order that is not Completed or Cancelled uses the urgent card colors from item 7, with its icon red on a white tile.
+    - An unread one keeps the 4 dp left border (in red), the bold title and the blue dot.
+    - The color follows the order's current priority and status, not the ones it had when the notification was sent.
+
+Items 22–24 were confirmed with Amil on 2026-12-14. They are not PRD decisions: they belong to design.md 5.3 and 5.10, and Tech.md.
+
+22. **Keyboard (F32):**
+    - The app is edge-to-edge, so Android never resizes the window for the keyboard. React Native's `KeyboardAvoidingView` only reacts after the keyboard has fully opened, and the field can stay covered.
+    - Use `react-native-keyboard-controller`, which Expo recommends for edge-to-edge Android. As the keyboard opens, and when focus moves to another field, the form scrolls so the focused field sits 24 dp above the keyboard.
+    - It applies to every form screen: sign-in and the first password change (`AuthScaffold`), and Change email and Change password (`AccountScaffold`).
+    - It is a native dependency, so it needs a new development build and APK.
+23. **Profile header (F33):**
+    - The avatar shrinks from 96 to 72 dp, with the role badge ("Technician") under it.
+    - To its right are the name (still 24 px bold, one line, "…" when too long) and up to 3 specialization tags, one per line. Each tag is one line and ends with "…" when too long, and TalkBack reads the full names.
+    - With 3 tags the row is 100 dp (badge column 98 dp), so the content is 208 dp, within the shared height of about 212. With fewer tags, the right column is shorter and centred on the avatar column.
+    - The name keeps its size, because the badge no longer shares its column.
+24. **Tab bar (F34):** icons only, without labels. Each tab keeps its name as its accessibility label, because Android has no accessible name for a tab without a visible label, and TalkBack would only say "tab".
+
 ## 4. Implementation
 
-No new dependencies: Reanimated 4 is already installed and used in `src/components/ui/dialog.tsx`. No migration.
+No new dependencies: Reanimated 4 is already installed and used in `src/components/ui/dialog.tsx`. Steps 1–9 need no migration. Step 10 (F29) adds two. Step 11 (F32) adds `react-native-keyboard-controller`.
 
 ### Step 1: Documentation
 
@@ -135,6 +179,13 @@ No new dependencies: Reanimated 4 is already installed and used in `src/componen
   - 8: the exception for exact durations in statistics.
 - **`docs/Tech.md`:** 8.1 routes, 8.3 the active-order query, 8.4 the contact number, 11 exact durations.
 - **`docs/db.md`:** section 9, the `change-email` steps.
+- **Follow-up (F29–F31):**
+  - `docs/PRD.md`: section 9 gets the "Order completed by a technician" row, and A-85 joins the decisions table.
+  - `docs/db.md`: 3.2 adds the enum value, and 8.3 says which writes send `order_completed`.
+  - `docs/design.md`: 5.9 adds the urgent notification and the notification for an order that is no longer yours.
+- **Second follow-up (F32–F34):**
+  - `docs/design.md`: 5.3 adds the field that stays above the keyboard. 5.10 rewrites the Profile header and adds the tab bar.
+  - `docs/Tech.md`: the stack table lists `react-native-keyboard-controller`, and 8.1 explains the keyboard handling.
 
 ### Step 2: Shared UI
 
@@ -258,6 +309,11 @@ No new dependencies: Reanimated 4 is already installed and used in `src/componen
 ### Step 7: Notifications (F11)
 
 - In `notification-row.tsx`, the unread style changes from `bg-brand-tint` to `bg-primary/15 border-l-4 border-l-primary`. Keep the bold title and the dot.
+- **Gray and red rows (F30, F31, decisions 20 and 21):**
+  - `queries.ts` embeds `work_orders(id, priority, status)`. RLS returns `null` when the order is no longer the technician's.
+  - `notification-row.tsx` picks a tone with `rowTone()`: `unavailable` (gray), `urgent` (red) or `default`. The card, tile, icon and title classes for each tone come from one `toneClasses` map, with full class strings. `cn`/twMerge replaces the Card's `bg-card` and `border-border`. Urgent rows add "Urgent order." to the screen reader label.
+  - `notification-icons.ts` maps `order_completed` to `ClipboardCheck`. It is sent to managers only, but the `Record` must stay complete.
+  - `src/lib/database.types.ts` is regenerated through the Supabase MCP. It now matches `main`'s file plus `order_completed`, so it merges cleanly.
 
 ### Step 8: Profile and Help & support
 
@@ -269,6 +325,7 @@ No new dependencies: Reanimated 4 is already installed and used in `src/componen
     - the name: `text-2xl font-bold`, `numberOfLines={1}` (ends in "…"). `adjustsFontSizeToFit` is not used: Android ignores `minimumFontScale`, and React Native's Text view config drops Android's `minimumFontSize`, so a long name could shrink to 4 dp.
     - up to 3 specialization tags (`bg-white/10`, `text-xs font-medium text-white`) in a horizontal `ScrollView`, hidden when there are none
   - The content is 48 + 16 + 32 + 12 + 96 = 204 dp, within the shared height.
+  - *Changed in Step 11 (F33): a 72 dp avatar with the badge under it, and the tags stacked.*
 - **Details (F13):**
   - In `profile-header.tsx`, an `Info` button (`size-12`, accessible name "My details: company, email and phone") is absolutely positioned at the right, centred on the "My profile" line (`top-14`, same arithmetic as Calendar), so it sits under the bell and adds no row.
   - It opens `src/features/profile/profile-details-dialog.tsx`, a `Dialog` titled "My details" with company (`Building2`), email (`Mail`) and phone (`Phone`). Each line is one accessible element ("Company: …").
@@ -294,6 +351,37 @@ No new dependencies: Reanimated 4 is already installed and used in `src/componen
   - Deploy through the Supabase MCP (`deploy_edge_function`). Version 4 is live.
 - **Client:** in `src/lib/errors.ts`, `emailInUse` becomes "This email address is already in use."
 
+### Step 10: Order completed notification (F29, database)
+
+- **Migration `20261214123845_notifications_order_completed_part1_enum`:** `alter type public.notification_type add value 'order_completed'`. It is on its own, so the value is committed before part 2 uses it, the same split as `company_deletion`.
+- **Migration `20261214123943_notifications_order_completed_part2_functions`:**
+  - `private.notify_order_completed(p_order_id)` sends "Work order completed" to the company's active managers through `private.notify`. Like `private.notify`, it is not a definer function and is revoked from `public`.
+  - `private.finish_work`, `private.record_signature` and `private.record_no_signature` are the live bodies with one change. Each keeps the status from before the write, reads the status that `refresh_order_status` returns, and calls the helper on the change from `in_progress` to `completed`. In `record_no_signature`, only the technician path does this.
+  - `create or replace` keeps the grants. The public wrappers don't change, so the app calls the same RPCs.
+- Managers have no push tokens (AC-2), so `dispatch_notification` only broadcasts on Realtime, for the web notification center.
+
+### Step 11: Keyboard, Profile header and tab bar (F32–F34)
+
+- **Keyboard (F32, decision 22):**
+  - Install with `npx expo install react-native-keyboard-controller`, which gives `1.22.7`, the version SDK 58 expects. The only new package in `pnpm-lock.yaml` is that one. The rest of its diff is pnpm re-keying peer contexts (`supports-color`), with no other version change.
+  - `app/_layout.tsx` wraps the app in `KeyboardProvider`, inside `SafeAreaProvider`, with `statusBarTranslucent`, `navigationBarTranslucent` and `preserveEdgeToEdge` set.
+    - **Why:** the provider detects edge-to-edge through `DeviceInfo.isEdgeToEdge`. The development build and the APK report it (`edgeToEdgeEnabled=true`), but Expo Go does not.
+    - **Symptom:** there the provider gave the app content top and bottom margins the size of the system bars, so white bars showed above and below the app (seen on a phone and reproduced in Expo Go on the emulator).
+    - **Fix:** with the props set, it never adds the margins.
+    - **Warning:** where detection works, the library warns in development that the props are redundant. `LogBox.ignoreLogs` silences that one message.
+  - The new `src/components/keyboard-aware-scroll.tsx`:
+    - `KeyboardAwareScroll` wraps the library's `KeyboardAwareScrollView` with `bottomOffset={24}`, `keyboardShouldPersistTaps="handled"`, and no scroll indicator.
+    - `cssInterop` maps `className` and `contentContainerClassName` to styles, as `ui/icon.tsx` does.
+  - `AuthScaffold` and `AccountScaffold` replace `KeyboardAvoidingView` + `ScrollView` with it and keep their classes, so the sign-in form stays centred until the keyboard needs room.
+  - The signature screen keeps React Native's `KeyboardAvoidingView` (not in scope).
+- **Profile header (F33, decision 23):** in `profile-header.tsx`:
+  - The avatar and the badge form a centred column: `size-[72px]` with `text-2xl` initials, then the `Badge`, `gap-1`.
+  - The right column (`flex-1 items-start gap-1`) holds the name, unchanged, and the tags.
+  - The tags are a `View` with `gap-0.5`, `accessible` and the label "Specializations: …". Each tag is `self-start max-w-full rounded-md bg-white/10 px-2 py-0.5`, with `numberOfLines={1}` text. The horizontal `ScrollView` is gone.
+- **Tab bar (F34, decision 24):** in `app/(main)/(tabs)/_layout.tsx`:
+  - `tabBarShowLabel: false`, and the unused `tabBarLabelStyle` is removed.
+  - `tabOptions(title, Icon)` sets `title`, `tabBarAccessibilityLabel` and the icon. The four options are module constants, so the icon components aren't recreated on each render. The bar keeps `minHeight: 56`, so each tab stays a full-height touch target.
+
 ## 5. Verification (per CLAUDE.md)
 
 1. **Static checks:** run `pnpm typecheck` and `pnpm lint` (both clean), and paste the output.
@@ -312,6 +400,26 @@ No new dependencies: Reanimated 4 is already installed and used in `src/componen
      - The unique index `order_technicians_one_running_clock` and the `profiles_specializations_valid` check, to show that one running clock and 1–3 distinct tags are enforced by the database.
    - **Edge Function:** `get_edge_function` for `change-email` matches the local file.
 4. **Emulator spot check** (Android 17, 411 × 914 dp, default font and display size, signed in as the demo technician, nothing changed in the data): the navy header ends at 265.1 dp on Home, Calendar, Statistics and Profile; the legend and month picker popups keep 16 dp a side; the Calendar card and order details render as designed. The checks at other font and display sizes were not run and stay in section 6.
+5. **Follow-up (F29–F31), 2026-12-14:**
+   - `pnpm typecheck` and `pnpm lint` are clean.
+   - **Database:** run through the Supabase MCP as a `do` block that ends with `raise exception`, so the whole transaction rolls back. No order, notification, push or Realtime event is kept. It used the real functions as a Mercator manager and the demo technician:
+     - A reason recorded while the technician is still working leaves the order `in_progress`, with 0 `order_completed` rows.
+     - The last Finish makes the order `completed` and sends 2 rows, one to each active manager (Erik Cojz and Jernej Lipovsek). The deactivated manager gets none. The body is `WO-00026 · VERIFY A · 14 Dec, 12:42`.
+     - A correction in the window still leaves 2.
+     - A manager finishing on the technician's behalf: `completed`, 0 rows.
+     - Each decline request sends `decline_requested` to both managers. A rejection sends `decline_rejected`, and an approval sends `decline_approved` to the technician and removes them.
+     - Afterwards there are 0 `VERIFY` orders, Mercator's latest order is still `WO-00025`, and there are 0 `order_completed` rows.
+   - **RLS:** the demo technician's list, read as `authenticated` in a rolled-back transaction after the manager removed them from `WO-00019`. That order's notification comes back with `work_orders = null` (gray), urgent open orders come back as `urgent/waiting` (red), and completed ones are normal.
+   - Not run: a completion through `record_signature` (it needs a signature file in Storage), and the rows on a device. Those are manual QA.
+6. **Second follow-up (F32–F34), 2026-12-14:**
+   - `pnpm typecheck` and `pnpm lint` are clean.
+   - `npx expo install --check` doesn't flag `react-native-keyboard-controller`. The 8 packages it does flag (`expo`, `expo-router`, `react-native` and others) were already behind before this change.
+   - No database or API change, so there is no live evidence and no `scripts/verify.ts`.
+   - Keyboard, Profile and tab bar behavior need a device with the new build: manual QA.
+   - Emulator (Android 17, 1080 × 2400, `npx expo run:android` build):
+     - Sign-in and Home fill the screen: the app content view is `0,0-1080,2400`, the status bar area is the app background `#F8FAFC` on sign-in and navy on Home, and the tab bar shows icons only.
+     - The same JavaScript in Expo Go, before the `KeyboardProvider` props, showed white (`#FFFFFF`) above and below the app. The fix was not re-checked in Expo Go; Amil checks it on his phone.
+     - The keyboard could not be shown, because the emulator treats the computer keyboard as a hardware keyboard.
 
 
 ## 6. Known limitations
@@ -321,7 +429,7 @@ No new dependencies: Reanimated 4 is already installed and used in `src/componen
 - Android sets the duration of native screen fades. Only content and tab fades follow the timings in decision 10.
 - Reanimated reads the reduce-motion setting when the app starts, so changing it needs an app restart.
 - The shared header height only grows while the app runs. After a smaller font or display size is chosen, the headers keep the larger height until the next app start (extra navy space, nothing clipped). Fast Refresh in development can reset it until the tabs remount.
-- On Profile, a long name ends in "…" instead of shrinking or wrapping, and 3 long specialization tags scroll sideways. This keeps the navy height fixed.
+- On Profile, a long name ends in "…" instead of shrinking or wrapping, and so does a long specialization tag (F33). This keeps the navy height fixed. At a larger system font size, the 3-tag column may be taller than the shared height, and the Profile header then grows (nothing is clipped).
 - The text of the Calendar week strip, the month picker's day grid and the client initials tile stops growing at 1.3× the normal font size.
 - The Completed counter uses the Installation green `#15803D`, a named exception to design.md rule 9.3.
 - "Today" on Home and Calendar, and the statistics periods, come from the phone's clock in Ljubljana time. After midnight they move to the new day at the next re-render (a tab switch, pull to refresh, or returning to the app). A phone clock that is wrong by a day shows the wrong day; saved work times still come from the server.
@@ -330,10 +438,15 @@ No new dependencies: Reanimated 4 is already installed and used in `src/componen
 - On a device without a dialer (some tablets), tapping a contact number only shows "No app on this phone can open this."
 - "Workdeck" in Android system dialogs (permission prompts from `app.config.ts`) can't be bolded.
 - Merging into `main` has three text conflicts and a few follow-ups. They are listed in `Workdeck-pre-merge-checklist.docx`.
+- The red and gray colors follow the order's current priority and status. A notification sent while the order was urgent turns normal after a manager lowers the priority. A removed technician never sees red, because the order is hidden from them.
+- Merging into `main` (F29): PR #12 (web task 014) already records A-85, the PRD section 9 row, the `order_completed` enum value and the db.md 8.3 rows, and it contains the same two migration files. On merge, keep `main`'s `docs/PRD.md`, `docs/db.md` and `notification-icons.ts`.
+- F32 adds native code: the JavaScript in this branch crashes an older development build or APK that lacks `react-native-keyboard-controller`. Build a new development client and APK before running it.
+- Expo Go is not a supported runtime (Tech.md 8.1): the order map (MapLibre) and push notifications need the development build or the APK. The `KeyboardProvider` props only keep the layout right there.
+- Only the four form screens use the keyboard-aware scroll. The signature screen (signer name) and the order notes keep their earlier keyboard handling.
 
 ## 7. Out of scope
 
 - Editing specializations on mobile, which only a manager does.
-- Any change to the web app.
+- Any change to the web app. The web side of F29 (the web types and the manager notification center, MGR-17) was delivered by the web task `apps/web/tasks/014-MANAGER-NOTIFICATIONS` in PR #12.
 - Filtering or sorting in Calendar.
 - Renaming status labels.

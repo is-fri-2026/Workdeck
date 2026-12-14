@@ -4,6 +4,7 @@ import type { ExpoConfig } from 'expo/config';
 const config: ExpoConfig = {
   name: 'Workdeck',
   slug: 'workdeck',
+  owner: 'estc',
   version: '1.0.0',
   orientation: 'portrait',
   icon: './assets/images/icon.png',
@@ -61,6 +62,11 @@ const config: ExpoConfig = {
   experiments: {
     typedRoutes: true,
     reactCompiler: true,
+  },
+  extra: {
+    eas: {
+      projectId: '375822fd-95f2-4796-94f6-1561c5125ffa',
+    },
   },
 };
 

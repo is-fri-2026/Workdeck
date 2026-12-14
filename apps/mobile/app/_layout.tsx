@@ -15,7 +15,8 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, LogBox, View } from 'react-native';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Logo } from '@/components/logo';
@@ -27,17 +28,29 @@ import { queryClient } from '@/lib/query-client';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
+// Where edge-to-edge is detected (the development build and the APK), the library warns in
+// development that the KeyboardProvider props above are redundant. They are meant for the
+// runtimes where detection fails, so the warning is noise.
+LogBox.ignoreLogs(['values are ignored when using react-native-edge-to-edge']);
+
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
-      <QueryClientProvider client={queryClient}>
-        <AuthProvider>
-          <StatusBar style="dark" />
-          <Gate />
-          <OfflineScreen />
-          <PortalHost />
-        </AuthProvider>
-      </QueryClientProvider>
+      {/* Feeds the keyboard position to KeyboardAwareScrollView in the form scaffolds.
+          The app draws behind both system bars (headers and the tab bar use the safe-area
+          insets), so the provider must never move the content inside them. Without these
+          props it does that whenever it can't detect edge-to-edge, as in Expo Go, which left
+          white bars above and below the app. */}
+      <KeyboardProvider statusBarTranslucent navigationBarTranslucent preserveEdgeToEdge>
+        <QueryClientProvider client={queryClient}>
+          <AuthProvider>
+            <StatusBar style="dark" />
+            <Gate />
+            <OfflineScreen />
+            <PortalHost />
+          </AuthProvider>
+        </QueryClientProvider>
+      </KeyboardProvider>
     </SafeAreaProvider>
   );
 }

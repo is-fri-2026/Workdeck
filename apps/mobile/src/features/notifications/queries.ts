@@ -4,9 +4,10 @@ import { useAuth } from '@/features/auth/auth-provider';
 import { supabase } from '@/lib/supabase';
 
 // RLS returns only the caller's notifications. The embedded order is filtered by RLS too:
-// `work_orders` is null when the order is no longer visible to this technician.
+// `work_orders` is null when the order is no longer visible to this technician, for example
+// after a manager removed them from it. Its current priority and status color the row.
 const NOTIFICATION_COLUMNS =
-  'id, type, title, body, read_at, created_at, work_order_id, work_orders(id)';
+  'id, type, title, body, read_at, created_at, work_order_id, work_orders(id, priority, status)';
 
 /** The latest 50 notifications, newest first. */
 export function useNotifications() {
