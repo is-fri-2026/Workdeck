@@ -3,6 +3,7 @@ import {
   CircleAlert,
   CircleCheck,
   CircleX,
+  ClipboardCheck,
   ClipboardPlus,
   MessageSquareWarning,
   PencilLine,
@@ -18,4 +19,5 @@ export const notificationIcons: Record<Enums<'notification_type'>, LucideIcon> =
   decline_approved: CircleCheck,
   decline_rejected: CircleAlert,
   decline_requested: MessageSquareWarning, // sent to managers only
+  order_completed: ClipboardCheck, // sent to managers only
 };

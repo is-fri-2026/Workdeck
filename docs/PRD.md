@@ -242,6 +242,7 @@ Technicians receive Expo push notifications and an in-app list. Managers receive
 | Order cancelled | Assigned technicians |
 | Decline request approved or rejected | The technician who asked |
 | Decline request sent | Managers of the company |
+| Order completed by technicians (A-85) | Managers of the company |
 
 ## 10. Maps and directions
 
@@ -460,13 +461,20 @@ The decisions below come from the review of the technician app (`apps/mobile/tas
 | A-80 | Profile password log | Each password change made in profile settings is written to the activity log as `password_changed` (A-28), through the `change-own-password` Edge Function. |
 | A-81 | Deciding a decline request | In the order details panel, under the technician's decline reason, the manager sees Approve decline and Reject decline. Each opens a confirmation that states the result: the technician is removed (and the order returns to `New` if nobody is left), or the technician stays as Accepted. The buttons appear only while the order is `Waiting` or `Scheduled` (MGR-10, AC-5). |
 | A-82 | Decline decision notification | The technician gets "Decline request approved" or "Decline request rejected". The body uses the same format as other order notifications: `WO-00042 · <job title> · 14 Dec, 09:00`. |
-| A-83 | Finishing on a technician's behalf | In the order details panel, each assigned technician who has not finished has a Finish work button.<br>The button shows on `Waiting`, `Scheduled` and `In progress` orders once the appointment start has passed. The button is not on the calendar blocks. It shows in the order details panel, which a calendar block also opens (A-68).<br>The dialog asks for the finish date and time, plus the start date and time when the technician never pressed Start. The times default to the planned slot and are never later than now.<br>When the finish closes the last open part and no signature exists, the dialog also asks for the no-signature reason.<br>Nobody is notified, because PRD section 9 lists no such event. |
+| A-83 | Finishing on a technician's behalf | In the order details panel, each assigned technician who has not finished has a Finish work button.<br>The button shows on `Waiting`, `Scheduled` and `In progress` orders once the appointment start has passed. The button is not on the calendar blocks. It shows in the order details panel, which a calendar block also opens (A-68).<br>The dialog asks for the finish date and time, plus the start date and time when the technician never pressed Start. The times default to the planned slot and are never later than now.<br>When the finish closes the last open part and no signature exists, the dialog also asks for the no-signature reason.<br>Nobody is notified, even when this completes the order (A-85). |
 
 The decisions below come from the scoping of the dashboard workload (`apps/web/tasks/013-MANAGER-WORKLOAD`), confirmed on 2026-12-13.
 
 | ID | Topic | Decision |
 | --- | --- | --- |
 | A-84 | Dashboard workload | The dashboard's Technician workload card lists every active technician with the initials avatar, name, specializations and availability (A-11), plus today's scheduled hours and order count, such as `5 h 30 min` and `3 orders` (MGR-3). Today means midnight to midnight in Ljubljana (A-17), with no period switch. It counts `waiting`, `scheduled` and `in_progress` orders that start today, whatever the technician's confirmation, so completed and cancelled orders drop out during the day. An order with several technicians counts in full for each of them. The values come from `get_technician_workload`, so they match the calendar's technician column for the same day. Rows are sorted by scheduled minutes, then by order count, both ascending, then by name. A row opens the technician's profile. There is no percentage score, no capacity bar, and no free-hours value. |
+
+The decisions below come from the scoping of the manager notification center (`apps/web/tasks/014-MANAGER-NOTIFICATIONS`), confirmed on 2026-12-14.
+
+| ID | Topic | Decision |
+| --- | --- | --- |
+| A-85 | Order completed notification | The company's active managers get "Work order completed" when an order becomes `Completed` through a technician's action. That action is the last Finish, or the signature or no-signature reason that closes an order where everyone has finished. The body is `WO-00042 · <job title> · 14 Dec, 09:00`. It is sent once per order: with several technicians, only the change of the whole order to `Completed` counts, not each Finish. A completion caused by a manager sends nothing: finishing on a technician's behalf, or a manager's no-signature reason. Corrections in the 1-hour window send nothing. |
+| A-86 | Manager notification center | The bell in the manager header shows the unread count and opens the latest 20 notifications, newest first. Each row has an icon, title, body and time. Unread rows follow `docs/Design.md` section 5.9. New notifications appear without a page reload (AC-16). Clicking a row marks it as read and opens its order in the details panel on `/orders?order=<id>`, for a decline request and for a completed order. "Mark all as read" marks every notification as read. With none, the list says "No notifications yet." |
 
 ## 14. Risks
 

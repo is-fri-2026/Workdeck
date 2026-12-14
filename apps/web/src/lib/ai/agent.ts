@@ -14,7 +14,8 @@ import {
   formatTimeOfDay,
   todayString,
 } from "../time";
-import { draftingModel } from "./model";
+import { withModelFallback } from "./fallback";
+import { draftingModelIds } from "./model";
 import { givenSlot, NO_AGENT_ANSWER, sanitizeProposal, snapMinutes, type TechnicianInfo } from "./proposal";
 import {
   bookedMinutes,
@@ -45,7 +46,11 @@ import {
 
 type Client = SupabaseClient<Database>;
 
-const TIMEOUT_MS = 45_000;
+/** One limit for the whole draft. Gemini on the free tier often needs more than 45 s under load. */
+const TIMEOUT_MS = 90_000;
+/** A model slower than this for one call makes way for the next (Tech.md 7.6). */
+const EXTRACT_ATTEMPT_MS = 20_000;
+const AGENT_ATTEMPT_MS = 40_000;
 const MAX_AGENT_STEPS = 6;
 const OPEN_STATUSES = ["waiting", "scheduled", "in_progress"] as const;
 
@@ -208,8 +213,8 @@ export async function draftWorkOrder(input: {
   technicianId?: string;
 }): Promise<OrderProposal> {
   const { supabase, companyId, text, now } = input;
-  const abortSignal = AbortSignal.timeout(TIMEOUT_MS);
-  const model = draftingModel();
+  const deadline = AbortSignal.timeout(TIMEOUT_MS);
+  const ids = draftingModelIds();
   const today = todayString(now);
   const steps: AgentStep[] = [];
 
@@ -220,16 +225,22 @@ export async function draftWorkOrder(input: {
   const byId = new Map(technicians.map((technician) => [technician.id, technician]));
   const fixed = input.technicianId ? (byId.get(input.technicianId) ?? null) : null;
 
-  // Step 1: the description as order fields.
-  const { output: extracted } = await generateText({
-    model,
-    abortSignal,
-    maxRetries: 1,
-    providerOptions: PROVIDER_OPTIONS,
-    output: Output.object({ schema: extractedFieldsSchema }),
-    instructions: extractInstructions(now),
-    prompt: text,
-  });
+  // Step 1: the description as order fields. The next model replaces a retry.
+  const extracted = await withModelFallback(
+    { ids, signal: deadline, attemptMs: EXTRACT_ATTEMPT_MS, task: "extract" },
+    async (model, abortSignal) => {
+      const { output } = await generateText({
+        model,
+        abortSignal,
+        maxRetries: 0,
+        providerOptions: PROVIDER_OPTIONS,
+        output: Output.object({ schema: extractedFieldsSchema }),
+        instructions: extractInstructions(now),
+        prompt: text,
+      });
+      return output;
+    },
+  );
   steps.push({ label: "Read the description", detail: describeFound(extracted) });
   const minutes = snapMinutes(extracted.minutes);
   // A time from the description is kept, so free slots are ranked by how near they are to it (A-51).
@@ -383,17 +394,26 @@ export async function draftWorkOrder(input: {
     }),
   };
 
-  const result = await generateText({
-    model,
-    abortSignal,
-    maxRetries: 1,
-    providerOptions: PROVIDER_OPTIONS,
-    tools,
-    toolChoice: "required",
-    stopWhen: [isStepCount(MAX_AGENT_STEPS), hasToolCall("submit_proposal")],
-    instructions: agentInstructions({ now, hours, fields: extracted, minutes, fixed }),
-    prompt: `The manager's description:\n${text}`,
-  });
+  // One model runs the whole agent call. When it fails part way, the next
+  // model starts over, so the tool steps it logged are dropped.
+  const agentStart = steps.length;
+  const result = await withModelFallback(
+    { ids, signal: deadline, attemptMs: AGENT_ATTEMPT_MS, task: "agent" },
+    (model, abortSignal) => {
+      steps.length = agentStart;
+      return generateText({
+        model,
+        abortSignal,
+        maxRetries: 0,
+        providerOptions: PROVIDER_OPTIONS,
+        tools,
+        toolChoice: "required",
+        stopWhen: [isStepCount(MAX_AGENT_STEPS), hasToolCall("submit_proposal")],
+        instructions: agentInstructions({ now, hours, fields: extracted, minutes, fixed }),
+        prompt: `The manager's description:\n${text}`,
+      });
+    },
+  );
 
   const call = result.steps
     .flatMap((step) => step.toolCalls)
