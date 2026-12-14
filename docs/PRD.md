@@ -242,6 +242,7 @@ Technicians receive Expo push notifications and an in-app list. Managers receive
 | Order cancelled | Assigned technicians |
 | Decline request approved or rejected | The technician who asked |
 | Decline request sent | Managers of the company |
+| Order completed by a technician (A-85) | Managers of the company |
 
 ## 10. Maps and directions
 
@@ -454,6 +455,7 @@ The decisions below come from the review of the technician app (`apps/mobile/tas
 | A-74 | Exact durations | The mobile statistics values for work hours and average time per order include seconds, for example `1 h 05 min 32 s`. Planned and estimated durations stay in hours and minutes. |
 | A-75 | Specializations on mobile | The technician profile shows up to 3 of the technician's specializations, read-only, and nothing when there are none. Only a manager sets them, in the web app. |
 | A-76 | Active order shortcut | A technician cannot start an order while their clock runs on another one. While they are working on or on a break from an order, Home and Calendar show a floating button at the bottom right, above the tab bar, that opens that order. It reads "Active order", or "On break" during a break. |
+| A-85 | Order completed notification | When a technician's action completes an order (their last Finish, or the signature or no-signature reason that closes it), the company's active managers get "Work order completed" with the body `WO-00042 · <job title> · 12 Nov, 09:00`. A manager finishing on a technician's behalf (A-13) and a correction in the 1-hour window send nothing. Added on 2026-12-14. |
 
 ## 14. Risks
 

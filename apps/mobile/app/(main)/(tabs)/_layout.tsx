@@ -11,6 +11,17 @@ function tabIcon(Icon: LucideIcon) {
   };
 }
 
+// Without a visible label, the tab bar gives Android no accessible name, so TalkBack would read
+// only "tab". The explicit label keeps "Home", "Calendar" and so on.
+function tabOptions(title: string, Icon: LucideIcon) {
+  return { title, tabBarAccessibilityLabel: title, tabBarIcon: tabIcon(Icon) };
+}
+
+const HOME_TAB = tabOptions('Home', House);
+const CALENDAR_TAB = tabOptions('Calendar', CalendarDays);
+const STATISTICS_TAB = tabOptions('Statistics', ChartColumn);
+const PROFILE_TAB = tabOptions('Profile', User);
+
 // Tab fade (Design 7). The focused tab is drawn on top of the old one. It fades in over the first
 // half of the 400 ms transition while the old tab stays fully visible, and the old tab fades out
 // underneath it in the second half. So the visible fade lasts about 200 ms, and the screen never
@@ -49,18 +60,13 @@ export default function TabsLayout() {
           borderTopColor: colors.borderSubtle,
           minHeight: 56,
         },
-        tabBarLabelStyle: { fontFamily: 'Inter', fontSize: 12, fontWeight: '500' },
+        // Icons only (F34, Design 5.10). The tab names stay for screen readers, see tabOptions.
+        tabBarShowLabel: false,
       }}>
-      <Tabs.Screen name="home" options={{ title: 'Home', tabBarIcon: tabIcon(House) }} />
-      <Tabs.Screen
-        name="calendar"
-        options={{ title: 'Calendar', tabBarIcon: tabIcon(CalendarDays) }}
-      />
-      <Tabs.Screen
-        name="statistics"
-        options={{ title: 'Statistics', tabBarIcon: tabIcon(ChartColumn) }}
-      />
-      <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: tabIcon(User) }} />
+      <Tabs.Screen name="home" options={HOME_TAB} />
+      <Tabs.Screen name="calendar" options={CALENDAR_TAB} />
+      <Tabs.Screen name="statistics" options={STATISTICS_TAB} />
+      <Tabs.Screen name="profile" options={PROFILE_TAB} />
     </Tabs>
   );
 }

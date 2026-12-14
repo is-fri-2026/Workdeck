@@ -111,6 +111,7 @@ Charts on the web use the shadcn/ui Chart component, which wraps `recharts`. Met
 | Signature | `react-native-signature-canvas`, `react-native-webview`, `base64-arraybuffer` | 5.x, 14.x, latest | Signature capture and upload |
 | Chart | `react-native-gifted-charts`, `react-native-svg`, `expo-linear-gradient` | 1.4, 15.x, Expo-managed | Weekly chart (TEC-13) |
 | Push | `expo-notifications` | Expo-managed | Tokens, receiving, and tapping |
+| Keyboard | `react-native-keyboard-controller` | 1.22.x, Expo-managed | Keeps the focused form field above the keyboard (section 8.1). Native code, so adding it needed a new development build and APK. |
 | Time zones | FormatJS polyfills | Latest | Needed by `@date-fns/tz` on Hermes (section 11) |
 | Icons | `lucide-react-native` | 1.x | Outline icons |
 | Font | Inter through `@expo-google-fonts/inter` | Latest | Interface font |
@@ -355,6 +356,8 @@ Each draft costs about 3 to 5 model requests: 1 to extract and 2 to 4 agent step
 Create the project with `npx create-expo-app@latest --template default@sdk-58`, because the default template still gives SDK 57, and set `platforms: ["android"]` in `app.config.ts`. Expo Go is not used, because MapLibre needs custom native code, so development runs on a development build (section 13.2).
 
 Routes live in `app/`: `_layout.tsx` (polyfills, providers, and the session gate), `(auth)`, and `(main)`, which holds the tabs, `orders/[id]/` (order details, field work, and the signature screen), notifications, and the account screens. The prototypes decide the navigation inside `(main)`. Other code sits in `src/components/ui/` (React Native Reusables), `src/features/`, and `src/lib/`.
+
+The app is edge-to-edge, so Android never resizes the window for the keyboard. `KeyboardProvider` from `react-native-keyboard-controller` wraps the root layout with `statusBarTranslucent`, `navigationBarTranslucent` and `preserveEdgeToEdge` set explicitly. Without them, the provider moves the content inside the system bars wherever it can't detect edge-to-edge, as in Expo Go, which leaves white bars above and below the app. The library's development warning that these props are redundant is silenced with `LogBox.ignoreLogs`. The form screens (sign-in, the first password change, Change email, Change password) scroll in `KeyboardAwareScroll` (`src/components/keyboard-aware-scroll.tsx`). It keeps the focused field 24 dp above the keyboard as it opens and when focus moves. React Native's `KeyboardAvoidingView` waits until the keyboard has fully opened, and it can still leave the field covered.
 
 ### 8.2 Sessions and access
 

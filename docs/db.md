@@ -103,6 +103,8 @@ create type public.notification_type as enum (
   'decline_approved',
   'decline_rejected'
 );
+-- Added by the notifications_order_completed_part1_enum migration (A-85), so it sorts last:
+alter type public.notification_type add value 'order_completed';
 ```
 
 ### 3.3 Companies and profiles
@@ -1533,15 +1535,15 @@ Rules for `finish_work_on_behalf`:
 | `accept_order(p_order_id uuid) returns void` | Own confirmation is `pending`; order is `waiting` or `in_progress` | Sets `accepted` and refreshes the status. |
 | `request_decline(p_order_id uuid, p_reason text) returns void` | Own confirmation is `pending` or `accepted`; order is `waiting` or `scheduled` (A-6) | Sets `decline_requested`, adds a request, refreshes the status, and sends `decline_requested` to the company's active managers. |
 | `start_work(p_order_id uuid) returns void` | Own confirmation is `accepted`; own state is `not_started`; order is `scheduled` or `in_progress` (A-4); no running clock (A-5) and no open break | Sets `working`, `started_at`, and `started_by`, then refreshes the status. |
-| `finish_work(p_order_id uuid) returns order_status` | Own state is `working` or `on_break`; order is `in_progress` | Ends any open break, saves `work_seconds`, and refreshes the status. The app prompts for a signature when the returned status is still `in_progress` and everyone has finished (A-12). |
+| `finish_work(p_order_id uuid) returns order_status` | Own state is `working` or `on_break`; order is `in_progress` | Ends any open break, saves `work_seconds`, and refreshes the status. The app prompts for a signature when the returned status is still `in_progress` and everyone has finished (A-12). When the order becomes `completed`, `private.notify_order_completed` sends `order_completed` with the title "Work order completed" and the body `WO-00042 · <job title> · 12 Nov, 09:00` to the company's active managers (A-85). |
 | `start_break() returns uuid` | No open break | Adds a break. If a clock is running, sets `on_break` and links the order. |
 | `end_break() returns void` | A break is open | Ends the break. A linked order's state returns to `working`. |
 | `set_checklist_item(p_item_id uuid, p_done boolean) returns void` | Order is `in_progress` | Sets or clears `done_at` and `done_by`. The checklist is locked once `completed`. |
 | `set_my_comment(p_order_id uuid, p_comment text) returns void` | Field edits open | Updates the caller's own `comment`. |
 | `add_order_photo(p_order_id uuid, p_storage_path text) returns uuid` | Field edits open | Checks that the path belongs to this order and the object exists, takes a free slot, or raises `photo_limit_reached`. |
 | `remove_order_photo(p_photo_id uuid) returns text` | Field edits open | Deletes the row and returns the path for Storage removal. Any technician on the order can do this. |
-| `record_signature(p_order_id uuid, p_storage_path text, p_signer_name text) returns text` | Field edits open | Inserts or replaces the row, refreshes the status, and returns the old path or `null`. |
-| `record_no_signature(p_order_id uuid, p_reason text) returns text` | Field edits open. A manager of the company can also call it on an `in_progress` order where everyone has finished. | Same as above, with a reason. |
+| `record_signature(p_order_id uuid, p_storage_path text, p_signer_name text) returns text` | Field edits open | Inserts or replaces the row, refreshes the status, and returns the old path or `null`. When this moves the order from `in_progress` to `completed`, it sends `order_completed` like `finish_work` (A-85). A correction in the window sends nothing. |
+| `record_no_signature(p_order_id uuid, p_reason text) returns text` | Field edits open. A manager of the company can also call it on an `in_progress` order where everyone has finished. | Same as above, with a reason. Only the technician path sends `order_completed`; the manager path sends nothing (A-85). |
 
 ### 8.4 Shared writes
 
