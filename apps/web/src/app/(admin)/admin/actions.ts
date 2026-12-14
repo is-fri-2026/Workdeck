@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { errorMessage, rpcErrorCode } from "@/lib/errors";
@@ -31,6 +32,9 @@ export type ActionResult<T> =
 const INVALID_FORM = "Some details are not valid. Check the form and try again.";
 
 const uuidSchema = z.uuid();
+
+// ADM-5: the database compares the typed name and raises name_mismatch.
+const confirmNameSchema = z.string().trim().min(1).max(200);
 
 /** Every admin page shows companies, managers, or the log, so all of them refresh. */
 function refreshAdminPages() {
@@ -111,6 +115,34 @@ export async function updateCompany(
 
   refreshAdminPages();
   return { ok: true, data: { changedFields: data ?? [] } };
+}
+
+/**
+ * Permanently deletes a company, its accounts, orders, photos, and signatures
+ * (ADM-5, AC-18). On success the company page no longer exists, so the
+ * administrator goes back to the dashboard.
+ */
+export async function deleteCompany(
+  companyId: string,
+  confirmName: string,
+): Promise<ActionResult<null>> {
+  await requireRole("system_admin");
+
+  const id = uuidSchema.safeParse(companyId);
+  const name = confirmNameSchema.safeParse(confirmName);
+  if (!id.success) return { ok: false, error: errorMessage("invalid_input") };
+  if (!name.success) return { ok: false, error: errorMessage("name_mismatch") };
+
+  const supabase = await createClient();
+  const { error } = await invokeFunction<{ company_id: string; leftover_user_ids?: string[] }>(
+    supabase,
+    "delete-company",
+    { company_id: id.data, confirm_name: name.data },
+  );
+  if (error) return { ok: false, error: errorMessage(error.code) };
+
+  refreshAdminPages();
+  redirect("/admin");
 }
 
 export async function addManager(values: AddManagerValues): Promise<ActionResult<Credential>> {

@@ -2,13 +2,15 @@ import { Check, Circle, PencilLine } from "lucide-react";
 import type { ReactNode } from "react";
 import { UserAvatar } from "@/components/admin/user-avatar";
 import type { OrderDetails } from "@/app/(manager)/orders/order-details";
-import { orderPermissions } from "@/lib/orders";
+import { canFinishOnBehalf, finishTimeDefaults, orderPermissions } from "@/lib/orders";
 import { formatDate, formatDateTime, formatDuration, formatTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { CloseOrderButton } from "./order-details-pane";
 import { OrderActionsMenu } from "./order-actions-menu";
 import { CategoryBadge, ConfirmationBadge, OrderStatusBadge, PriorityBadge, WorkStateBadge } from "./order-badges";
+import { DeclineRequestActions } from "./decline-request-actions";
 import { EditOrderSheet } from "./edit-order-sheet";
+import { FinishOnBehalfDialog } from "./finish-on-behalf-dialog";
 import type { PickerTechnician } from "./technician-picker";
 
 const MAX_PHOTOS = 3;
@@ -27,6 +29,8 @@ export function OrderDetailsContent({
   const permissions = orderPermissions(details.status);
   const done = details.checklist.filter((item) => item.done).length;
   const commenters = details.technicians.filter((technician) => technician.comment);
+  // Decided when the panel renders; a reload or a realtime refresh updates it (MGR-11).
+  const now = new Date();
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -110,11 +114,45 @@ export function OrderDetailsContent({
                       {technician.workSeconds !== null && <> · Work time {formatDuration(technician.workSeconds)}</>}
                     </p>
                   )}
-                  {technician.declineReason && (
-                    <p className="rounded-md bg-muted px-3 py-2 text-sm wrap-anywhere text-foreground">
-                      <span className="font-medium">Decline request: </span>
-                      {technician.declineReason}
-                    </p>
+                  {technician.declineRequest && (
+                    <>
+                      <p className="rounded-md bg-muted px-3 py-2 text-sm wrap-anywhere text-foreground">
+                        <span className="font-medium">Decline request: </span>
+                        {technician.declineRequest.reason}
+                      </p>
+                      {permissions.canDecideDecline && (
+                        <DeclineRequestActions
+                          requestId={technician.declineRequest.id}
+                          technicianName={technician.name}
+                          orderCode={details.code}
+                          isLastTechnician={details.technicians.length === 1}
+                        />
+                      )}
+                    </>
+                  )}
+                  {canFinishOnBehalf(
+                    { status: details.status, scheduledStart: details.scheduledStart, workState: technician.workState },
+                    now,
+                  ) && (
+                    <div>
+                      <FinishOnBehalfDialog
+                        orderId={details.id}
+                        orderCode={details.code}
+                        technician={technician}
+                        defaults={finishTimeDefaults(
+                          {
+                            scheduledStart: details.scheduledStart,
+                            scheduledEnd: details.scheduledEnd,
+                            startedAt: technician.startedAt,
+                          },
+                          now,
+                        )}
+                        needsReason={
+                          !details.signature &&
+                          details.technicians.every((other) => other.id === technician.id || other.workState === "finished")
+                        }
+                      />
+                    </div>
                   )}
                 </li>
               ))}

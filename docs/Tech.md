@@ -275,7 +275,7 @@ Route groups in `apps/web/src/app/` separate the roles: `(auth)`, `(admin)`, and
 
 | Route | Group | Who | Since |
 | --- | --- | --- | --- |
-| `/login`, `/sign-out` | `(auth)` | Everyone | Task 001 |
+| `/login`, `/sign-in`, `/sign-out` | `(auth)` | Everyone | Task 001 |
 | `/change-password` | `(auth)` | Any web account with a temporary password. Every other page sends such an account here first. | Task 002 |
 | `/admin`, `/admin/companies/[id]`, `/admin/managers`, `/admin/activity` | `(admin)` | System administrator | Task 002 |
 | `/dashboard` | `(manager)` | Manager. Metric cards that open filtered orders, today's active orders, and New work order. | Task 006 (a placeholder since Task 002) |
@@ -294,6 +294,7 @@ Admin list filters live in the URL (`q`, `manager`, `status`, `company`, `action
 - **On the server:** use `getClaims()`, or `getUser()` when a fresh record is needed. Never trust `getSession()`.
 - **Role check:** `requireRole()` reads the caller's `profiles` row and is wrapped in React `cache`. Every page and Server Action calls it, because a layout does not re-render on every client navigation.
 - **Role check results:** a temporary password redirects to the password change screen, a technician is signed out with a message (AC-2), and an administrator or manager on the other role's routes goes to their own area.
+- **Sign-in:** `POST /sign-in` is a Route Handler, not a Server Action. A Server Action that sets a cookie makes Next.js re-render `/login`, which redirects a signed-in visitor at once and would remove the sign-in loader. The handler checks that the `Origin` matches the host, as a Server Action does, and returns the account's home. The form shows the loader and navigates there.
 - **Keys:** the web app holds only the publishable key, so the secret key never reaches Next.js or Vercel.
 
 ### 7.3 Reading and writing
@@ -315,6 +316,13 @@ A Client Component in the manager layout subscribes to the private channel `comp
 Since task 008 this is `ManagerRealtime` in `components/manager/manager-realtime.tsx`, the web app's first subscription. It uses the browser client from `lib/supabase/client.ts` (`createBrowserClient`), which reads the session from the cookies that `proxy.ts` refreshes. Its background token refresh is off, so the proxy stays the one place that refreshes tokens in the background. It calls `supabase.realtime.setAuth()` before `subscribe` (section 15.2).
 
 The notification center gets its first list from the server, then adds each `notification_created` payload from `user:{user_id}:notifications` without a page reload (AC-16).
+
+Since task 014 this is `NotificationsBell` in `components/manager/notifications-bell.tsx` (MGR-17, A-86):
+
+- **First list:** the manager layout reads the latest 20 `notifications` and the unread count through RLS, in the same `Promise.all` as the company, and passes them through `ManagerHeader`.
+- **Live:** it calls `setAuth()` and joins `user:{user_id}:notifications`, like `ManagerRealtime`. Each `notification_created` payload is checked with Zod and kept in client state. After a reconnect it calls `router.refresh()`, so missed notifications come with the layout.
+- **Merge:** `lib/notifications.ts` holds the pure logic. `mergeNotifications` drops duplicates by ID, and the server row wins because it carries `read_at`. `unreadCount` adds the live notifications the server count does not include yet.
+- **Read state:** the Server Action `markNotificationsRead` in `app/(manager)/notification-actions.ts` calls `mark_notifications_read` and revalidates the layout. `useOptimistic` with `markRead` shows the read state until the revalidated layout arrives, and reverts it on an error, the same pattern as the calendar (section 7.5). A row click navigates to `/orders?order=<id>` before it starts the action, because a navigation started while a Server Action is pending discards that action's refreshed layout.
 
 ### 7.5 Manager calendar
 
@@ -345,9 +353,17 @@ MGR-19 and A-47 to A-56 define the behavior. The Create work order sheet has a D
 
 The tools read through the manager's Supabase client, so RLS applies, and no database function is needed. Busy time is one select of `order_technicians` joined to `work_orders` in `waiting`, `scheduled`, or `in_progress` (A-49). The overlap and slot math lives in `lib/ai/schedule.ts`.
 
-`lib/ai/` holds no `server-only` import, and it imports other `lib/` files by relative path, not `@/`. So `scripts/verify.ts` can call `draftWorkOrder` with a signed-in client, without the app's path alias. The model is `GEMINI_MODEL`, with `gemini-flash-latest` as the default. Calls use `maxRetries: 1`, a 45-second abort, and `thinkingLevel: 'low'`, because Gemini 3 thinks deeply by default and is too slow for a form. A 429 (free-tier limit) or 503 (Gemini's "high demand") becomes "AI is busy". A missing key becomes "AI drafting is not available". Both point the manager to manual entry.
+`lib/ai/` holds no `server-only` import, and it imports other `lib/` files by relative path, not `@/`. So `scripts/verify.ts` can call `draftWorkOrder` with a signed-in client, without the app's path alias. Calls use `thinkingLevel: 'low'`, because Gemini 3 thinks deeply by default and is too slow for a form. The whole draft has a 90-second limit.
 
-Each draft costs about 3 to 5 model requests: 1 to extract and 2 to 4 agent steps. The prompt asks for `list_technicians` and `check_availability` in the same step to save requests.
+**Model fallback.** `lib/ai/model.ts` lists five Gemini models, tried in this order: `gemini-3.5-flash-lite`, `gemini-3.6-flash`, `gemini-3-flash-preview`, `gemini-3.1-flash-lite`, and `gemini-3.5-flash`. `GEMINI_MODELS`, a comma-separated list, replaces it. `withModelFallback` in `lib/ai/fallback.ts` runs the extract call, and then the agent call, on the first model, and moves to the next model when one fails:
+
+- on any API error except 401 and 403, which fail for every model. That covers 429 (free-tier limit), 503 ("high demand"), 404 (a removed model), and 400 (a request the model does not accept).
+- on an answer that does not fit the schema.
+- when one attempt takes longer than 20 seconds for extract, or 40 seconds for the agent.
+
+The agent call is never split between models: when it fails part way, the next model starts it over, and the steps the failed attempt logged are dropped. A model that fails is tried after the others for the next 2 minutes, so the next draft does not wait on it. This memory lasts as long as the server process. Calls use `maxRetries: 0`, because the next model replaces a retry. When every model fails, the last error decides the message. A 429 or 503 becomes "AI is busy", and a timeout becomes "AI took too long". A missing key becomes "AI drafting is not available". Each points the manager to manual entry.
+
+Each draft costs about 3 to 5 model requests: 1 to extract and 2 to 4 agent steps. The prompt asks for `list_technicians` and `check_availability` in the same step to save requests. A switch to the next model adds the requests of the call it starts over.
 
 ## 8. Mobile app
 
@@ -467,7 +483,7 @@ The team uses one hosted Supabase project for development and demos (T-8). Choos
 | EAS Free | 15 Android builds, queue waits that can pass 90 minutes | Use EAS for APKs, and build locally during development |
 | openrouteservice | See section 9 | Saved coordinates avoid repeat geocoding |
 | OpenFreeMap | No key and no SLA | The Google Maps button remains the fallback |
-| Gemini API Free | Per project and per model. Forum reports from December 2025 cite about 20 requests per day for Flash. Prompts may be used to improve Google's products. | A draft costs 3 to 5 requests, so only a few drafts fit in a day. Enter demo data only. Manual entry is the fallback (A-56). |
+| Gemini API Free | Per project and per model. Forum reports from December 2025 cite about 20 requests per day for Flash. Prompts may be used to improve Google's products. | A draft costs 3 to 5 requests, so only a few drafts fit in a day. Each of the five fallback models has its own limit (section 7.6). Enter demo data only. Manual entry is the fallback (A-56). |
 
 Any move beyond a demo needs a paid Vercel plan and a new check of the openrouteservice terms.
 
@@ -479,7 +495,7 @@ Any move beyond a demo needs a paid Vercel plan and a new check of the openroute
 | `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `apps/mobile/.env`, EAS | No |
 | `OPENROUTESERVICE_API_KEY` | Edge Function secret | Yes |
 | `GOOGLE_GENERATIVE_AI_API_KEY` | `apps/web/.env.local`, Vercel. Never with a `NEXT_PUBLIC_` prefix. | Yes |
-| `GEMINI_MODEL` | `apps/web/.env.local`, Vercel. Optional, defaults to `gemini-flash-latest`. | No |
+| `GEMINI_MODELS` | `apps/web/.env.local`, Vercel. Optional. A comma-separated list of models that replaces the five defaults (section 7.6). | No |
 | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | Root `.env.local` only, for `scripts/` | Yes |
 | `project_url`, `secret_key` | Vault (`docs/DB.md` section 7.4) | Yes |
 | Firebase service account key | EAS credentials | Yes |
@@ -555,7 +571,7 @@ These need a real project or device.
 | openrouteservice commercial terms. The plans page does not show which plan "Commercial use not allowed" covers. | Before any commercial use | Choose another provider or plan |
 | Accuracy for real local addresses (PRD section 14) | Before the map feature | Refine the geocoding request |
 | The period of the 15 EAS Android builds. The pricing page does not state it. | First EAS build | Build less often |
-| Which Flash model the free tier offers, and its current daily limit. The default `gemini-flash-latest` is an alias. Results on 2026-11-27 with a new free key: `gemini-2.5-flash` is closed to new users. Every Flash model (`gemini-flash-latest`, 3.5 to 3.8) returned 503 "high demand", even for a one-word prompt. `gemini-flash-lite-latest` answered in under a second, and drafted correctly in 3 to 7 s. | Before a demo, in AI Studio | Set `GEMINI_MODEL=gemini-flash-lite-latest` while Flash is overloaded |
+| Which Flash models the free tier offers, and their current daily limits. Results on 2026-11-27 with a new free key: `gemini-2.5-flash` is closed to new users. Every Flash model (`gemini-flash-latest`, 3.5 to 3.8) returned 503 "high demand", even for a one-word prompt. `gemini-flash-lite-latest` answered in under a second, and drafted correctly in 3 to 7 s. Results on 2026-12-14: `gemini-2.5-flash` and `gemini-2.5-flash-lite` return 404. `gemini-3.5-flash`, 3.7 and 3.8 returned 503 or answered after 26 s, and `gemini-flash-latest` did not answer within 40 s. `gemini-3.5-flash-lite` (0.5 s), `gemini-3.6-flash` (1.3 s), `gemini-3-flash-preview` (0.9 s), and `gemini-3.1-flash-lite` (3.7 s) answered. The `-latest` aliases do not say which model they point to, so the fallback list names fixed models. | Before a demo, in AI Studio | Reorder `GEMINI_MODELS` so the models that answer come first |
 | A draft finishes within the Vercel Hobby function time limit | First deployment with AI drafting | Set `maxDuration` on the manager route segment |
 
 ### 15.3 Sources

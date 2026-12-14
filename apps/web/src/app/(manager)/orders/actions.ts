@@ -3,7 +3,9 @@
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { errorMessage, rpcErrorCode } from "@/lib/errors";
+import type { OrderStatus } from "@/lib/labels";
 import { orderEditPlan, orderPermissions } from "@/lib/orders";
+import { finishOnBehalfSchema, type FinishOnBehalfInput } from "@/lib/schemas/finish-on-behalf";
 import {
   editOrderSchema,
   orderFormSchema,
@@ -159,6 +161,60 @@ export async function cancelWorkOrder(orderId: string): Promise<ActionResult<nul
 
   revalidateOrders();
   return { ok: true, data: null };
+}
+
+const declineDecisionInput = z.object({ requestId: z.uuid(), approve: z.boolean() });
+
+/**
+ * Approves or rejects a technician's decline request (MGR-10, AC-5). Approval
+ * removes the technician, rejection makes them Accepted. The technician is notified.
+ */
+export async function decideDeclineRequest(requestId: string, approve: boolean): Promise<ActionResult<null>> {
+  await requireRole("manager");
+
+  const parsed = declineDecisionInput.safeParse({ requestId, approve });
+  if (!parsed.success) return { ok: false, error: INVALID_FORM };
+
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("decide_decline_request", {
+    p_request_id: parsed.data.requestId,
+    p_approve: parsed.data.approve,
+  });
+  if (error) return { ok: false, error: errorMessage(rpcErrorCode(error)) };
+
+  revalidateOrders();
+  return { ok: true, data: null };
+}
+
+const finishOnBehalfIds = z.object({ orderId: z.uuid(), technicianId: z.uuid() });
+
+/**
+ * Finishes work for an assigned technician who did not press Finish (MGR-11,
+ * AC-9, A-83). The entered times count in statistics and are recorded as
+ * entered by the manager. Nobody is notified (PRD 9).
+ */
+export async function finishWorkOnBehalf(
+  input: { orderId: string; technicianId: string } & FinishOnBehalfInput,
+): Promise<ActionResult<OrderStatus>> {
+  await requireRole("manager");
+
+  const ids = finishOnBehalfIds.safeParse(input);
+  const parsed = finishOnBehalfSchema().safeParse(input);
+  if (!ids.success || !parsed.success) return { ok: false, error: INVALID_FORM };
+
+  const { startDate, startTime, finishDate, finishTime, noSignatureReason } = parsed.data;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("finish_work_on_behalf", {
+    p_order_id: ids.data.orderId,
+    p_technician_id: ids.data.technicianId,
+    p_finished_at: zonedDateTimeToIso(finishDate, finishTime),
+    p_started_at: startDate && startTime ? zonedDateTimeToIso(startDate, startTime) : undefined,
+    p_no_signature_reason: noSignatureReason || undefined,
+  });
+  if (error || !data) return { ok: false, error: errorMessage(error ? rpcErrorCode(error) : undefined) };
+
+  revalidateOrders();
+  return { ok: true, data };
 }
 
 const conflictInput = z.object({

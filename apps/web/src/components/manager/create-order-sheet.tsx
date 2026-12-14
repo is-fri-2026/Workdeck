@@ -11,7 +11,7 @@ import { PRIMARY_ACTION, SECONDARY_ACTION } from "@/components/admin/styles";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { applySuggestedSlot, proposalToForm, swapTechnician } from "@/lib/ai/proposal";
+import { addTechnician, applySuggestedSlot, proposalToForm, removeTechnician, swapTechnician } from "@/lib/ai/proposal";
 import type { OrderProposal } from "@/lib/ai/schemas";
 import { emptyOrderForm, orderFormSchema, type OrderFormInput, type OrderFormValues } from "@/lib/schemas/work-order";
 import { cn } from "@/lib/utils";
@@ -203,6 +203,8 @@ export function CreateOrderSheet({
             onEdit={() => editProposal(proposal)}
             onCreate={() => createFromProposal(proposal)}
             onSwap={(index) => setProposal(swapTechnician(proposal, index))}
+            onAdd={(index) => setProposal(addTechnician(proposal, index))}
+            onRemove={(id) => setProposal(removeTechnician(proposal, id))}
             onUseSlot={() => setProposal(applySuggestedSlot(proposal))}
           />
         ) : (

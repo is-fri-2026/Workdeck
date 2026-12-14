@@ -20,6 +20,7 @@ export const ROLE_LABELS: Record<AppRole, string> = {
 export const ACTIVITY_ACTION_LABELS: Record<ActivityAction, string> = {
   company_created: "Company created",
   company_updated: "Company updated",
+  company_deleted: "Company deleted",
   user_created: "Account created",
   user_deactivated: "Account deactivated",
   password_reset: "Password reset",

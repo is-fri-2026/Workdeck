@@ -10,6 +10,10 @@ export const SURFACE =
 /** The main action of a screen or dialog: brand blue with the brand hover. */
 export const PRIMARY_ACTION = "h-10 px-4 font-semibold hover:bg-brand-hover";
 
+/** The confirm button of an irreversible action (Design.md 5.1, Destructive). */
+export const DESTRUCTIVE_ACTION =
+  "h-10 bg-destructive px-4 font-semibold text-white hover:bg-destructive/90 focus-visible:ring-destructive/30";
+
 /** A secondary action next to a primary one. */
 export const SECONDARY_ACTION = "h-10 bg-card px-4";
 

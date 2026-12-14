@@ -170,7 +170,7 @@ Orders cannot be deleted, and an `In progress` order cannot be cancelled.
 | --- | --- | --- |
 | MGR-1 | Dashboard | See the number of urgent, active, and completed orders, and the average completion time. |
 | MGR-2 | Dashboard | See the list of active orders. |
-| MGR-3 | Workload | See scheduled hours and number of orders for each technician. There is no percentage score. Delivered in the calendar's technician column for the visible range (A-65). |
+| MGR-3 | Workload | See scheduled hours and number of orders for each technician. There is no percentage score. Delivered in the calendar's technician column for the visible range (A-65) and on the dashboard for today (A-84). |
 | MGR-4 | Orders | Create an order with the fields in section 6.1. |
 | MGR-5 | Orders | View a list of all orders with their status and priority. |
 | MGR-6 | Orders | Open an order to see each technician's confirmation and time, the checklist, photos, comments, and the signature or no-signature reason. |
@@ -242,7 +242,7 @@ Technicians receive Expo push notifications and an in-app list. Managers receive
 | Order cancelled | Assigned technicians |
 | Decline request approved or rejected | The technician who asked |
 | Decline request sent | Managers of the company |
-| Order completed by a technician (A-85) | Managers of the company |
+| Order completed by technicians (A-85) | Managers of the company |
 
 ## 10. Maps and directions
 
@@ -388,7 +388,7 @@ The decisions below come from the scoping of the administrator dashboard (`apps/
 | A-25 | Country and free text | Country is chosen from the ISO 3166-1 list. Industry, city, and address are free text. |
 | A-26 | Phone format | Company and manager phones use the international format: `+`, the country code, then digits. Spaces and dashes are removed before saving. |
 | A-27 | Generated passwords | New managers and password resets get a generated 12-character password without look-alike characters, with a lowercase letter, an uppercase letter, and a digit. It is shown once and never stored or logged. |
-| A-28 | Activity log | Only the system administrator reads it. It records company created and updated, account created and deactivated, password reset, and each manager's sign-ins and password changes. Entries keep the names of the people and company, so they stay readable after a deletion. |
+| A-28 | Activity log | Only the system administrator reads it. It records company created, updated, and deleted, account created and deactivated, password reset, and each manager's sign-ins and password changes. Entries keep the names of the people and company, so they stay readable after a deletion. |
 | A-29 | First sign-in | A temporary password leads to a screen with only a new password and its confirmation, at least 8 characters. Auth refuses the temporary password itself. The session continues to the account's home. |
 | A-30 | Lists | Newest first. Companies and managers have no pagination at demo scale. The activity log shows 50 entries per page. |
 | A-33 | Technician statistics | The technician profile shows four values: orders today (appointment today in Ljubljana, not `cancelled`, with how many are in progress), completed orders this month, work hours this month, and the average time per order. Completed and work hours use the technician's own `finished_at` in the calendar month (A-17). The average is the mean `work_seconds` over `completed` orders only, and is empty without any. There is no success rate or other percentage score (Design.md 5.5). |
@@ -409,7 +409,7 @@ The decisions below come from the scoping of the manager dashboard (`apps/web/ta
 | A-43 | Dashboard mini charts | The completed and average cards show a small bar chart of the last 7 days, today included and highlighted, grouped by the `finished_at` day (A-17). Urgent and active have no 7-day chart, because past states are not stored (A-42). Instead they split the orders they count right now by status, one row per status with a bar for its share and the count: urgent shows `New`, `Waiting`, `Scheduled`, and `In progress`, and active shows `Waiting`, `Scheduled`, and `In progress`. Amended on 2026-11-12. |
 | A-44 | Dashboard links | Each card opens `/orders` filtered to the orders it counts: urgent opens the open urgent orders, active opens the active orders, and completed and average open the orders completed today. `/orders` gains a priority filter, a filter by finish day, and two extra status tabs: Open (`New`, `Waiting`, `Scheduled`, `In progress`) and Active (`Waiting`, `Scheduled`, `In progress`). |
 | A-45 | Active orders on the dashboard | The dashboard lists up to 5 active orders with an appointment today, earliest first, with the order ID, client and address, technicians, job title and category, priority and status. A row opens the order on `/orders`. Its menu offers View, Edit (on `/orders`), and Cancel for orders that have not started (A-41). View all opens the same filter on `/orders`. |
-| A-46 | Dashboard header and workload | The header greets the manager by first name for the time of day in Ljubljana and shows today's date. New work order opens the same form as on `/orders`. The workload section (MGR-3) is left for a later task and never shows a percentage score. |
+| A-46 | Dashboard header and workload | The header greets the manager by first name for the time of day in Ljubljana and shows today's date. New work order opens the same form as on `/orders`. The workload section (MGR-3) is left for a later task and never shows a percentage score. Amended on 2026-12-13: the workload section is built, see A-84. |
 
 The decisions below come from the scoping of AI order drafting (`apps/web/tasks/007-AI-INTEGRATION`), confirmed on 2026-11-27.
 
@@ -423,7 +423,7 @@ The decisions below come from the scoping of AI order drafting (`apps/web/tasks/
 | A-52 | Missing details | The AI never invents a client name, address, or contact number. A detail missing from the description stays empty and is marked, and Create order is available only once every required field (A-16) is filled. |
 | A-53 | Language | Descriptions are written in English, and the AI writes the order in English. |
 | A-54 | Proposal | A read-only summary with Try again, Edit, and Create order. Edit opens the manual form filled with the proposal, including the MGR-7 warning. |
-| A-55 | Explanation | Each proposed technician has a short reason. Up to 2 free alternatives can be swapped in with one click. A collapsible list shows what the AI checked, step by step. |
+| A-55 | Explanation (amended on 2026-12-13) | Each proposed technician has a short reason. Up to 2 free alternatives can be swapped in for the first technician, or added to the order, with one click. When more than one technician is proposed, each can be removed and returns to the alternatives. A collapsible list shows what the AI checked, step by step. |
 | A-56 | AI provider | Google Gemini on the free tier, for the demo. When its limit is reached, the form says so and manual entry still works. Descriptions are sent to Google, so only demo data is entered. |
 
 The decisions below come from the scoping of the manager calendar (`apps/web/tasks/008-MANAGER-CALENDAR`), confirmed on 2026-11-27. They replace the earlier rule that the calendar has no dragging (MGR-16 and AC-13 are amended), and the calendar delivers MGR-3.
@@ -439,7 +439,7 @@ The decisions below come from the scoping of the manager calendar (`apps/web/tas
 | A-63 | Confirmation state on a block | Each state looks different, and a tooltip names it. Pending: faded, with a dashed border and a clock icon. Accepted: normal. Decline requested: red border and an alert icon. |
 | A-64 | Unassigned panel | The panel lists every `new` order, whatever the visible range, sorted by priority, then by appointment. Each card shows the category icon, job title, client and address, duration, a priority badge, an Overdue tag when the appointment has passed, and a drag handle. Search filters on the client side. With no orders, the panel shows an empty state, and a dashed drop zone receives blocks dragged back. |
 | A-65 | Technician column | Each row shows the initials avatar, name, specializations and availability (A-11). For the visible range it also shows scheduled hours and the order count, such as `5 h 30 min · 3 orders` (MGR-3, no percentage). The column has a search box, an availability filter and a specialization filter. |
-| A-66 | Day hours | Day view opens on the company's working hours (`work_start` to `work_end`, or 08:00 to 16:00 when they are not set). The rest of the day, 00:00 to 24:00, is reachable by horizontal scrolling. On today, a red now line with a time badge appears, and the view scrolls to it. |
+| A-66 | Day hours | Day view opens on the company's working hours (`work_start` to `work_end`, or 08:00 to 16:00 when they are not set). The rest of the day, 00:00 to 24:00, is reachable by horizontal scrolling. On today, a red now line with a time badge appears, and the view opens with the now line at its left edge so the manager sees the hours ahead; earlier hours are reachable by scrolling back. |
 | A-67 | Week and Month views | **Week:** technician rows by Monday-to-Sunday columns, with compact blocks (icon, title, time) inside each day cell. **Month:** technician rows by the days of the month. Each cell shows the order count and scheduled hours, shaded by load, and links to Day view. |
 | A-68 | Opening an order | Clicking a block opens the existing order details panel on the calendar page (`?order=<id>`). The panel takes the place of the unassigned panel while it is open. Edit works as on `/orders`. |
 | A-69 | Hidden orders | `cancelled` orders do not appear on the calendar. `completed` orders appear with their actual times. *(Assumption, to be confirmed or corrected.)* |
@@ -455,7 +455,26 @@ The decisions below come from the review of the technician app (`apps/mobile/tas
 | A-74 | Exact durations | The mobile statistics values for work hours and average time per order include seconds, for example `1 h 05 min 32 s`. Planned and estimated durations stay in hours and minutes. |
 | A-75 | Specializations on mobile | The technician profile shows up to 3 of the technician's specializations, read-only, and nothing when there are none. Only a manager sets them, in the web app. |
 | A-76 | Active order shortcut | A technician cannot start an order while their clock runs on another one. While they are working on or on a break from an order, Home and Calendar show a floating button at the bottom right, above the tab bar, that opens that order. It reads "Active order", or "On break" during a break. |
-| A-85 | Order completed notification | When a technician's action completes an order (their last Finish, or the signature or no-signature reason that closes it), the company's active managers get "Work order completed" with the body `WO-00042 · <job title> · 12 Nov, 09:00`. A manager finishing on a technician's behalf (A-13) and a correction in the 1-hour window send nothing. Added on 2026-12-14. |
+| A-77 | Manager profile data | The manager's profile settings show name, email, role and company, read-only. Only the email and the password can be changed there (MGR-18). |
+| A-78 | Manager email change | The manager enters the new email and the current password. The change takes effect at once, with no verification email (AC-20). It uses the `change-email` Edge Function. |
+| A-79 | Manager password change | The form asks for the current password, the new password (8 to 72 characters) and its confirmation. A wrong current password and a new password equal to the current one are refused. The session stays signed in. |
+| A-80 | Profile password log | Each password change made in profile settings is written to the activity log as `password_changed` (A-28), through the `change-own-password` Edge Function. |
+| A-81 | Deciding a decline request | In the order details panel, under the technician's decline reason, the manager sees Approve decline and Reject decline. Each opens a confirmation that states the result: the technician is removed (and the order returns to `New` if nobody is left), or the technician stays as Accepted. The buttons appear only while the order is `Waiting` or `Scheduled` (MGR-10, AC-5). |
+| A-82 | Decline decision notification | The technician gets "Decline request approved" or "Decline request rejected". The body uses the same format as other order notifications: `WO-00042 · <job title> · 14 Dec, 09:00`. |
+| A-83 | Finishing on a technician's behalf | In the order details panel, each assigned technician who has not finished has a Finish work button.<br>The button shows on `Waiting`, `Scheduled` and `In progress` orders once the appointment start has passed. The button is not on the calendar blocks. It shows in the order details panel, which a calendar block also opens (A-68).<br>The dialog asks for the finish date and time, plus the start date and time when the technician never pressed Start. The times default to the planned slot and are never later than now.<br>When the finish closes the last open part and no signature exists, the dialog also asks for the no-signature reason.<br>Nobody is notified, even when this completes the order (A-85). |
+
+The decisions below come from the scoping of the dashboard workload (`apps/web/tasks/013-MANAGER-WORKLOAD`), confirmed on 2026-12-13.
+
+| ID | Topic | Decision |
+| --- | --- | --- |
+| A-84 | Dashboard workload | The dashboard's Technician workload card lists every active technician with the initials avatar, name, specializations and availability (A-11), plus today's scheduled hours and order count, such as `5 h 30 min` and `3 orders` (MGR-3). Today means midnight to midnight in Ljubljana (A-17), with no period switch. It counts `waiting`, `scheduled` and `in_progress` orders that start today, whatever the technician's confirmation, so completed and cancelled orders drop out during the day. An order with several technicians counts in full for each of them. The values come from `get_technician_workload`, so they match the calendar's technician column for the same day. Rows are sorted by scheduled minutes, then by order count, both ascending, then by name. A row opens the technician's profile. There is no percentage score, no capacity bar, and no free-hours value. |
+
+The decisions below come from the scoping of the manager notification center (`apps/web/tasks/014-MANAGER-NOTIFICATIONS`), confirmed on 2026-12-14.
+
+| ID | Topic | Decision |
+| --- | --- | --- |
+| A-85 | Order completed notification | The company's active managers get "Work order completed" when an order becomes `Completed` through a technician's action. That action is the last Finish, or the signature or no-signature reason that closes an order where everyone has finished. The body is `WO-00042 · <job title> · 14 Dec, 09:00`. It is sent once per order: with several technicians, only the change of the whole order to `Completed` counts, not each Finish. A completion caused by a manager sends nothing: finishing on a technician's behalf, or a manager's no-signature reason. Corrections in the 1-hour window send nothing. |
+| A-86 | Manager notification center | The bell in the manager header shows the unread count and opens the latest 20 notifications, newest first. Each row has an icon, title, body and time. Unread rows follow `docs/Design.md` section 5.9. New notifications appear without a page reload (AC-16). Clicking a row marks it as read and opens its order in the details panel on `/orders?order=<id>`, for a decline request and for a completed order. "Mark all as read" marks every notification as read. With none, the list says "No notifications yet." |
 
 ## 14. Risks
 

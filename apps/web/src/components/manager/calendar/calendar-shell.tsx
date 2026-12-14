@@ -15,6 +15,7 @@ import {
   type DragEndEvent,
   type DragMoveEvent,
   type DragStartEvent,
+  type Modifier,
   type Over,
 } from "@dnd-kit/core";
 import { CircleAlert, Inbox, Info, X } from "lucide-react";
@@ -184,6 +185,21 @@ export function CalendarShell({
   const [sheetOpen, setSheetOpen] = useState(false);
   const origin = useRef({ x: 0, y: 0, grab: 0 });
 
+  // How far the drag has moved on screen. dnd-kit's event `delta` also adds the scroll of
+  // the container under the pointer, measured against the one the drag started in, so a
+  // card dragged from the panel onto the scrolled timeline landed hours late. Drops are
+  // worked out in viewport coordinates instead, from the raw translate recorded here.
+  const translate = useRef({ x: 0, y: 0 });
+  const modifiers = useMemo<Modifier[]>(
+    () => [
+      ({ transform }) => {
+        translate.current = { x: transform.x, y: transform.y };
+        return transform;
+      },
+    ],
+    [],
+  );
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     // Enter opens an order, so only Space picks one up and drops it.
@@ -217,14 +233,20 @@ export function CalendarShell({
     return [...new Set(data.entries.filter((entry) => entry.id === orderId).map((entry) => entry.technicianId))];
   }
 
-  function resolveTarget(over: Over | null, delta: { x: number; y: number }): Target | null {
+  /** Where the drag is on screen now: the pointer, or for a keyboard drag the block's left edge. */
+  function dragPoint(): { x: number; y: number } {
+    return { x: origin.current.x + translate.current.x, y: origin.current.y + translate.current.y };
+  }
+
+  function resolveTarget(over: Over | null): Target | null {
     const drop = over?.data.current as DropData | undefined;
     if (!drop) return null;
     if (drop.kind !== "row") return drop;
 
     const element = document.querySelector<HTMLElement>(`[data-day-row="${drop.technicianId}"]`);
     if (!element) return null;
-    const px = origin.current.x + delta.x - origin.current.grab - element.getBoundingClientRect().left;
+    // Both sides are on screen, so the row's own rect already carries the timeline's scroll.
+    const px = dragPoint().x - origin.current.grab - element.getBoundingClientRect().left;
     const dayMinutes = (timeline.end - timeline.start) / 60_000;
     const start = pointerToSlot(px, scale ?? DEFAULT_SCALE, dayStartIso(date) ?? "", dayMinutes - SNAP_MINUTES);
     return { kind: "row", technicianId: drop.technicianId, start };
@@ -320,7 +342,7 @@ export function CalendarShell({
     if (drag.kind === "resize") {
       ghost = resizeChange(drag.entry, event.delta.x, { x: 0, y: 0 })?.next ?? null;
     } else {
-      const target = resolveTarget(event.over, event.delta);
+      const target = resolveTarget(event.over);
       if (target?.kind === "row") {
         const change = buildChange(drag, target, { x: 0, y: 0 });
         if (change && typeof change !== "string") ghost = change.next;
@@ -334,13 +356,13 @@ export function CalendarShell({
     setActive(null);
     setLiveGhost(null);
     if (!drag) return;
-    const anchor = { x: origin.current.x + event.delta.x, y: origin.current.y + event.delta.y };
+    const anchor = dragPoint();
 
     if (drag.kind === "resize") {
       setPending(resizeChange(drag.entry, event.delta.x, anchor));
       return;
     }
-    const target = resolveTarget(event.over, event.delta);
+    const target = resolveTarget(event.over);
     if (!target) return;
     const change = buildChange(drag, target, anchor);
     if (typeof change === "string") setMessage({ tone: "info", text: change });
@@ -427,6 +449,7 @@ export function CalendarShell({
     <DndContext
       id="calendar-dnd"
       sensors={sensors}
+      modifiers={modifiers}
       collisionDetection={collisionDetection}
       accessibility={{ announcements, screenReaderInstructions }}
       onDragStart={handleDragStart}

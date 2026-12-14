@@ -32,6 +32,10 @@ export type ConfirmActionProps = {
   confirmClassName: string;
   /** Returns an error message, or null when the action succeeded. */
   onConfirm: () => Promise<string | null>;
+  /** Extra content between the description and the buttons, such as a typed confirmation. */
+  children?: React.ReactNode;
+  /** Keeps the confirm button disabled, such as until a typed name matches. */
+  confirmDisabled?: boolean;
   /** The button that closes the dialog without acting. Defaults to "Cancel". */
   cancelLabel?: string;
   /** Controlled use, such as a menu item that opens the dialog. */
@@ -49,6 +53,8 @@ export function ConfirmAction({
   confirmLabel,
   confirmClassName,
   onConfirm,
+  children,
+  confirmDisabled = false,
   cancelLabel = "Cancel",
   open: controlledOpen,
   onOpenChange,
@@ -97,6 +103,7 @@ export function ConfirmAction({
           <AlertDialogTitle className="text-lg font-semibold wrap-anywhere">{title}</AlertDialogTitle>
           <AlertDialogDescription className="text-sm">{description}</AlertDialogDescription>
         </AlertDialogHeader>
+        {children}
         {error && (
           <Alert variant="destructive" className="border-destructive/30 bg-destructive/5 px-3 py-2.5">
             <CircleAlert />
@@ -107,7 +114,12 @@ export function ConfirmAction({
           <AlertDialogCancel className="h-10 bg-card px-4" disabled={pending}>
             {cancelLabel}
           </AlertDialogCancel>
-          <Button type="button" className={confirmClassName} disabled={pending} onClick={confirm}>
+          <Button
+            type="button"
+            className={confirmClassName}
+            disabled={pending || confirmDisabled}
+            onClick={confirm}
+          >
             {pending && <Spinner data-icon="inline-start" />}
             {confirmLabel}
           </Button>

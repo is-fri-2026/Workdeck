@@ -113,7 +113,8 @@ The agent is **AI order drafting** (PRD MGR-19). A manager describes a job in pl
 
 **Guardrails:**
 
-- At most 6 agent steps, and a 45-second timeout.
+- At most 6 agent steps, and a 90-second timeout.
+- If a Gemini model is busy, slow, or removed, the next of five models drafts instead.
 - Tool inputs are validated with Zod schemas.
 - The agent's answer is checked again in code (`sanitizeProposal`). Unknown technicians are dropped, a phone number that is not in the description is removed, and conflicts are recalculated from fresh rows.
 - Every step is shown to the manager in a "what the AI checked" list.

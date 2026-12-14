@@ -139,6 +139,8 @@ export const rpcErrorMessages: Record<string, string> = {
   photo_limit_reached: 'Photo limit reached.',
   correction_window_closed: 'The correction time for this order has passed.',
   no_signature_reason_required: 'Enter a reason for no signature.',
+  appointment_not_started: "This appointment hasn't started yet.",
+  invalid_time: "Check the times. The finish can't be in the future or before the start.",
   not_authorized: "You can't do that right now. Sign in again.",
   order_not_found: "This order isn't available. It may no longer be assigned to you.",
 };

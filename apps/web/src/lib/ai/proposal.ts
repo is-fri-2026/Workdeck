@@ -274,6 +274,35 @@ export function swapTechnician(proposal: OrderProposal, alternativeIndex: number
   };
 }
 
+/**
+ * Adds an alternative to the proposed technicians, at the end (A-55).
+ * Alternatives are free at the slot, so the conflicts stay as they are.
+ */
+export function addTechnician(proposal: OrderProposal, alternativeIndex: number): OrderProposal {
+  const alternative = proposal.alternatives[alternativeIndex];
+  if (!alternative) return proposal;
+  return {
+    ...proposal,
+    technicians: [...proposal.technicians, alternative],
+    alternatives: proposal.alternatives.filter((_, index) => index !== alternativeIndex),
+  };
+}
+
+/**
+ * Returns a proposed technician to the front of the alternatives (A-55). The
+ * last technician and the one fixed by the profile stay.
+ */
+export function removeTechnician(proposal: OrderProposal, technicianId: string): OrderProposal {
+  const removed = proposal.technicians.find((technician) => technician.id === technicianId);
+  if (!removed || proposal.technicians.length < 2 || technicianId === proposal.fixedTechnicianId) return proposal;
+  return {
+    ...proposal,
+    technicians: proposal.technicians.filter((technician) => technician.id !== technicianId),
+    alternatives: [removed, ...proposal.alternatives],
+    conflicts: proposal.conflicts.filter((conflict) => conflict.technicianId !== technicianId),
+  };
+}
+
 /** Moves the order to the suggested slot with its free technicians (A-51). */
 export function applySuggestedSlot(proposal: OrderProposal): OrderProposal {
   const slot = proposal.suggestedSlot;

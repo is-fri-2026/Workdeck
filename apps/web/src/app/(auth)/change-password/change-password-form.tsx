@@ -94,7 +94,7 @@ export function ChangePasswordForm({ className }: { className?: string }) {
   );
 }
 
-type PasswordFieldProps = UseFormRegisterReturn & {
+export type PasswordFieldProps = UseFormRegisterReturn & {
   id: string;
   label: string;
   hint?: string;
@@ -104,7 +104,7 @@ type PasswordFieldProps = UseFormRegisterReturn & {
   error?: FormFieldError;
 };
 
-function PasswordField({ id, label, hint, autoComplete, shown, onToggle, error, ...input }: PasswordFieldProps) {
+export function PasswordField({ id, label, hint, autoComplete, shown, onToggle, error, ...input }: PasswordFieldProps) {
   const describedBy = [hint ? `${id}-hint` : null, error ? `${id}-error` : null]
     .filter(Boolean)
     .join(" ");

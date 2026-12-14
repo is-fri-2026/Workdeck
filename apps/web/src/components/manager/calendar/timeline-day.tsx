@@ -21,8 +21,8 @@ import { TechnicianRowHeader, type TechnicianRow } from "./technician-row-header
 /*
  * Day view (A-57, A-66): technicians as rows and the whole Ljubljana day as a
  * horizontal timeline. Positions come from real instants, so a daylight saving
- * day is 23 or 25 hours wide. The view opens on the working hours and scrolls
- * to the now line on today.
+ * day is 23 or 25 hours wide. The view opens on the working hours, and on today
+ * with the now line at its left edge so the hours ahead are in view.
  */
 
 export const TECH_COLUMN_PX = 248;
@@ -36,6 +36,8 @@ const ROW_MIN_PX = 108;
 const MIN_BLOCK_PX = 28;
 const MIN_SCALE = 64;
 const MAX_SCALE = 180;
+/** Room left of the now line on today, so its time badge clears the technician column. */
+const NOW_INSET_PX = 24;
 
 export type WorkHoursView = { days: number[]; start: string; end: string };
 
@@ -101,19 +103,15 @@ export function TimelineDay({
     return () => observer.disconnect();
   }, [workStart, workEnd, onScaleChange]);
 
-  // Once per day shown, after measuring: open on the working hours, or on the now line today.
+  // Once per day shown, after measuring: open on the working hours, or today with the
+  // now line at the left edge. Earlier hours stay one scroll back.
   const scrolledFor = useRef<string | null>(null);
   useEffect(() => {
     const element = scrollRef.current;
     if (!element || measuredScale === null || scrolledFor.current === date) return;
     scrolledFor.current = date;
-    const available = element.clientWidth - TECH_COLUMN_PX;
     const toX = (ms: number) => (ms - timeline.start) * (measuredScale / HOUR_MS);
-    let target = toX(workStart);
-    if (isToday && nowOnDay) {
-      const nowX = toX(now);
-      if (nowX < target || nowX > target + available - 48) target = nowX - available / 3;
-    }
+    const target = isToday && nowOnDay ? toX(now) - NOW_INSET_PX : toX(workStart);
     element.scrollLeft = Math.max(0, target);
   }, [date, measuredScale, timeline.start, workStart, isToday, nowOnDay, now]);
 
