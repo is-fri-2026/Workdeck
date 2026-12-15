@@ -10,8 +10,8 @@ The product requirements are defined in [docs/PRD.md](docs/PRD.md).
 
 | **Name** | **GitHub** | **Main responsibilities** |
 | --- | --- | --- |
-| Esad Tabakovic | @EssConcept | Web app |
-| Amil Tabakovic | @amil-tabakovic | Mobile app |
+| Esad Tabakovic | @EssConcept |  |
+| Amil Tabakovic | @amil-tabakovic |  |
 
 
 
