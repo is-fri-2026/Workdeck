@@ -15,12 +15,14 @@ async function signOut(request: NextRequest) {
   // also end a technician's session in the Android app.
   await supabase.auth.signOut({ scope: "local" });
 
-  const url = new URL("/login", request.url);
   // Only a known key is passed on, so /login never renders arbitrary text.
   const reason = request.nextUrl.searchParams.get("reason");
-  if (isDenyReason(reason)) url.searchParams.set("reason", reason);
+  const location = isDenyReason(reason) ? `/login?reason=${reason}` : "/login";
 
-  return NextResponse.redirect(url, 303);
+  // A relative Location, so the browser stays on the address it used. Behind
+  // Render's proxy, request.url is the server's own address (0.0.0.0:10000),
+  // not the public one, so an absolute URL built from it breaks.
+  return new NextResponse(null, { status: 303, headers: { Location: location } });
 }
 
 export { signOut as GET, signOut as POST };
