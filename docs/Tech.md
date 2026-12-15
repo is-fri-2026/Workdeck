@@ -500,8 +500,8 @@ Any move beyond a demo needs a paid Render instance, which does not sleep, and a
 | `GEMINI_MODELS` | `apps/web/.env.local`, Render environment. Optional. A comma-separated list of models that replaces the five defaults (section 7.6). | No |
 | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | Root `.env.local` only, for `scripts/` | Yes |
 | `HOSTNAME=0.0.0.0` | Render environment (section 13.1) | No |
-| `PRODUCTION_URL` | GitHub Actions variables | No |
-| `RENDER_API_KEY`, `RENDER_SERVICE_ID` | GitHub Actions secrets | Yes |
+| `PRODUCTION_URL` | The `env` block of `.github/workflows/deploy.yml` | No |
+| `RENDER_DEPLOY_HOOK_URL`, the Render service's deploy hook | The deploy job in `.github/workflows/deploy.yml`, because only the repository owner can set Actions secrets. It can only start a deploy of this one service, with an image from this repository's GHCR package. If it leaks, regenerate it under the service's Settings in Render and replace it in the file. | Yes, low impact |
 | GitHub token with only `read:packages` | Render registry credential, so Render can pull the private image | Yes |
 | `project_url`, `secret_key` | Vault (`docs/DB.md` section 7.4) | Yes |
 | Firebase service account key | EAS credentials | Yes |
@@ -514,7 +514,7 @@ Edge Functions get `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEYS`, `SUPABASE_SECRET
 
 Render runs the web app's Docker image on a Free web service in Frankfurt (T-13). The service pulls `ghcr.io/<owner>/workdeck-web` from GitHub Container Registry with a registry credential: a GitHub token that has only `read:packages`. Its environment holds `GOOGLE_GENERATIVE_AI_API_KEY`, `GEMINI_MODELS` when used, and `HOSTNAME=0.0.0.0`, because Render requires the server to listen on `0.0.0.0`. Render sets `PORT` itself, and the Next.js server reads it. The health check path is `/login`.
 
-A service that runs an image does not redeploy when a new image appears in the registry. GitHub Actions starts every deployment after a merge to `main` (section 13.4) with a Render API key, so a merge deploys whichever developer wrote the commits.
+A service that runs an image does not redeploy when a new image appears in the registry. GitHub Actions starts every deployment after a merge to `main` through the service's deploy hook (section 13.4), so a merge deploys whichever developer wrote the commits.
 
 The Free instance sleeps after 15 minutes without traffic and takes about a minute to wake, so open the app before a presentation (PRD section 14).
 
@@ -538,9 +538,11 @@ Two GitHub Actions workflows live in `.github/workflows/`.
 - **`ci.yml`, on every pull request to `main`:** installs with `pnpm install --frozen-lockfile`, then runs `pnpm typecheck`, `pnpm lint`, and `pnpm vitest run` for both apps. A branch rule on `main` requires its check, "Typecheck, lint, tests", to pass before a merge.
 - **`deploy.yml`, on every push to `main`:** each job starts only if the one before it passed.
   1. **Checks:** runs `ci.yml` again.
-  2. **Docker image:** builds `apps/web/Dockerfile`, starts the image, and confirms that `/login` renders. It then pushes the image to `ghcr.io/<owner>/workdeck-web`, tagged `latest` and `sha-<full commit hash>`.
-  3. **Deploy to Render:** the Render CLI, at a pinned version, runs `render deploys create` with `--image` set to this commit's `sha-` tag and with `--wait`. The job ends only when the new version is live, and fails if the deploy on Render fails.
-  4. **Check the live site:** confirms that `PRODUCTION_URL/login` renders the sign-in page.
+  2. **Docker image:** builds `apps/web/Dockerfile`, starts the image, and confirms that `/login` renders and that `/version.txt` holds this commit. It then pushes the image to `ghcr.io/<owner>/workdeck-web`, tagged `latest` and `sha-<full commit hash>`.
+  3. **Deploy to Render:** calls the service's deploy hook with `imgURL` set to this commit's `sha-` tag. Render answers at once and deploys in the background. The job runs in the `production` environment, so each run is listed under Deployments on the repository page.
+  4. **Check the live site:** waits up to 10 minutes until `PRODUCTION_URL/version.txt` holds this commit, then confirms that `/login` renders. A deploy that fails on Render never serves the new commit, so this job fails too.
+
+The Dockerfile writes the commit hash, passed as the `GIT_SHA` build argument, to `apps/web/public/version.txt`, which the Next.js server serves as `/version.txt`. A local build without the argument writes `dev`.
 
 Production runs the same image that the workflow started and checked. The Docker build sets `output: "standalone"` in `next.config.ts`, so `next build` writes a self-contained server. The `NEXT_PUBLIC_` values are written into the image at build time, so the `env` block at the top of `deploy.yml` must match `apps/web/.env.local`. `GOOGLE_GENERATIVE_AI_API_KEY` is never in the image: Render passes it as an environment variable. To roll back, redeploy an earlier deploy from the Render dashboard. The Free plan keeps only the two previous ones.
 
@@ -572,7 +574,7 @@ On a branch other than `main`, the "Run workflow" button for `deploy.yml` builds
 | T-10 | Backend ownership | Shared. The feature's builder writes the migration, and the other developer reviews it. |
 | T-11 | Vercel and the private repository | Replaced by T-13 on 2026-12-15. The repository stays private. Render deploys through GitHub Actions, so a commit's author no longer matters for a deployment. |
 | T-12 | AI drafting | Vercel AI SDK with Gemini, in a Server Action without streaming. The agent's tools only read, and a pure function checks its answer (section 7.6). |
-| T-13 | Hosting, CI, and deployment | Render instead of Vercel, because Vercel cannot run a Docker image. GitHub Actions checks every pull request. After a merge it builds a Docker image, pushes it to GHCR, and deploys that image to Render with the Render CLI (sections 13.1 and 13.4). Decided on 2026-12-15. |
+| T-13 | Hosting, CI, and deployment | Render instead of Vercel, because Vercel cannot run a Docker image. GitHub Actions checks every pull request. After a merge it builds a Docker image, pushes it to GHCR, and deploys that image to Render through the service's deploy hook, which sits in `deploy.yml` because the professor owns the repository (sections 12.3, 13.1, and 13.4). Decided on 2026-12-15. |
 
 ### 15.2 Open checks
 
@@ -587,7 +589,7 @@ These need a real project or device.
 | The real project behaves like the verified SQL (`docs/DB.md` section 13) | First migration | Fix through a new migration |
 | Private Broadcast channels connect without `supabase.realtime.setAuth()` | First subscription | Call `setAuth()` before `subscribe` |
 | `verify_jwt = false` applies to `send-push` when deployed through the MCP, and the Vault key is the one named `default` | First push | Correct the function setting or the Vault secret |
-| `render deploys create` with `--image` and `--wait` deploys the `sha-` tag and waits on the Free instance. The docs list both flags, but show no example that uses them together. | First run of `deploy.yml` | Use the deploy hook URL with `imgURL`, and poll the live site |
+| The deploy job's `environment: production` works for this private repository on the organization's plan. GitHub offers environments in private repositories only on some plans. | First run of `deploy.yml` with the deploy hook | Remove the `environment` key from the deploy job |
 | The web app binds to `0.0.0.0` on Render and fits in 512 MB RAM | First deployment | Check `HOSTNAME` in the Render environment, or move to a paid instance |
 | `pnpm install --frozen-lockfile` passes on the Linux runner with the current `allowBuilds` list, and the Docker image builds with `--filter web` | First CI run, and the first run of `deploy.yml` | Approve the build in `pnpm-workspace.yaml`, or install without the filter |
 | `@date-fns/tz` 1.5 still needs these polyfills on the current Hermes. The list comes from the 1.3.1 README. | First mobile date screen | Adjust the import list |

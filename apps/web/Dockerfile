@@ -47,6 +47,12 @@ ENV NODE_ENV=production \
 COPY --from=build --chown=node:node /repo/apps/web/.next/standalone ./
 COPY --from=build --chown=node:node /repo/apps/web/.next/static ./apps/web/.next/static
 
+# The commit this image was built from, served at /version.txt. The deploy
+# workflow reads it to know when Render runs the new version. It comes last,
+# so a new commit rebuilds only this small layer.
+ARG GIT_SHA=dev
+RUN mkdir -p apps/web/public && echo "$GIT_SHA" > apps/web/public/version.txt
+
 # Runs as the image's unprivileged user, not as root.
 USER node
 EXPOSE 3000

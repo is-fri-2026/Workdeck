@@ -2,8 +2,8 @@
 #
 #   1. checks  - typecheck, lint and unit tests again (ci.yml)
 #   2. docker  - build the web image, start it, open /login, push it to GHCR
-#   3. deploy  - deploy that image to Render and wait until it is live
-#   4. verify  - open /login on the production URL
+#   3. deploy  - ask Render, through its deploy hook, to deploy that image
+#   4. verify  - wait until the live site serves this commit, open /login
 #
 # Each job starts only after the one before it passed ("needs").
 # See docs/Tech.md section 13.4.
@@ -32,6 +32,8 @@ permissions:
 env:
   NEXT_PUBLIC_SUPABASE_URL: https://amscgqvhcvrysgenqreu.supabase.co
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable__aC43Nt7gp9wrtwfecxAoA_F9PHUV8g
+  # The Render service's public address, without a trailing slash.
+  PRODUCTION_URL: https://workdeck-web-latest.onrender.com
 
 jobs:
   checks:
@@ -88,6 +90,7 @@ jobs:
           build-args: |
             NEXT_PUBLIC_SUPABASE_URL=${{ env.NEXT_PUBLIC_SUPABASE_URL }}
             NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${{ env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+            GIT_SHA=${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -100,7 +103,13 @@ jobs:
           for attempt in $(seq 1 20); do
             html=$(curl --silent --fail http://localhost:3000/login || true)
             if [[ "$html" == *"Sign in to your account"* ]]; then
-              echo "The image starts and /login renders."
+              # The verify job relies on /version.txt, so check it here first.
+              version=$(curl --silent --fail http://localhost:3000/version.txt || true)
+              if [ "$version" != "$GITHUB_SHA" ]; then
+                echo "::error::/version.txt shows '$version', expected $GITHUB_SHA."
+                exit 1
+              fi
+              echo "The image starts, /login renders, and /version.txt shows this commit."
               exit 0
             fi
             sleep 3
@@ -121,58 +130,67 @@ jobs:
     needs: docker
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
+    # Records each run as a deployment, listed under "Deployments" on the
+    # repository page with a link to the site.
+    environment:
+      name: production
+      url: ${{ env.PRODUCTION_URL }}
     env:
-      RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-      RENDER_SERVICE_ID: ${{ secrets.RENDER_SERVICE_ID }}
-      # Tells the Render CLI not to wait for input.
-      CI: true
+      # Render > the service > Settings > Deploy Hook. It can only start a
+      # deploy of this one service, with an image from this repository's GHCR
+      # package. If it leaks, click "Regenerate hook" in Render and paste the
+      # new URL here (docs/Tech.md section 12.3).
+      RENDER_DEPLOY_HOOK_URL: https://api.render.com/deploy/srv-dcglsk61egvs73du15u0?key=Edoea9eznZI
     steps:
-      - name: Check the repository secrets
+      - name: Check the deploy hook URL
         run: |
-          if [ -z "$RENDER_API_KEY" ] || [ -z "$RENDER_SERVICE_ID" ]; then
-            echo "::error::Add RENDER_API_KEY and RENDER_SERVICE_ID under Settings > Secrets and variables > Actions > Secrets."
+          if [[ "$RENDER_DEPLOY_HOOK_URL" != https://api.render.com/deploy/* ]]; then
+            echo "::error::Paste the Render deploy hook URL into RENDER_DEPLOY_HOOK_URL in .github/workflows/deploy.yml."
             exit 1
           fi
 
-      # The version is pinned, as Render recommends for CI, so a new CLI
-      # release cannot change this job by surprise.
-      - name: Install the Render CLI
-        run: |
-          curl -fsSL -o render.zip https://github.com/render-oss/cli/releases/download/v2.44.0/cli_2.44.0_linux_amd64.zip
-          unzip -q render.zip
-          sudo mv cli_v2.44.0 /usr/local/bin/render
-
-      # Deploys exactly the image this run built and tested, and waits until
-      # it is live. A failed deploy on Render exits non-zero and turns this
-      # job red. ${GITHUB_REPOSITORY_OWNER,,} is the owner in lower case.
+      # Asks Render to deploy exactly the image this run built and tested.
+      # imgURL must be URL-encoded, and only its tag may differ from the
+      # service's image URL. Render answers at once and deploys in the
+      # background, so the verify job waits for the new version.
+      # ${GITHUB_REPOSITORY_OWNER,,} is the owner in lower case.
       - name: Deploy this commit's image
         run: |
           IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/workdeck-web:sha-${GITHUB_SHA}"
-          render deploys create "$RENDER_SERVICE_ID" --image "$IMAGE" --wait --confirm --output json
+          ENCODED=$(jq -rn --arg value "$IMAGE" '$value | @uri')
+          curl --fail-with-body --silent --show-error --request POST "${RENDER_DEPLOY_HOOK_URL}&imgURL=${ENCODED}"
+          echo
+          echo "Render accepted the deploy of $IMAGE."
 
   verify:
     name: Check the live site
     needs: deploy
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
-      - name: Open /login on the production URL
-        env:
-          SITE_URL: ${{ vars.PRODUCTION_URL }}
+      # Render pulls and starts the new image in the background, which can
+      # take a few minutes. /version.txt holds the commit an image was built
+      # from (apps/web/Dockerfile), so this waits until it is this commit.
+      - name: Wait until Render serves this commit
         run: |
-          if [ -z "$SITE_URL" ]; then
-            echo "::error::Add PRODUCTION_URL (for example https://workdeck-web.onrender.com) under Settings > Secrets and variables > Actions > Variables."
-            exit 1
-          fi
-          # Try 10 times, 6 s apart, while Render switches traffic to the new instance.
-          for attempt in $(seq 1 10); do
-            html=$(curl --silent --fail --location "$SITE_URL/login" || true)
-            if [[ "$html" == *"Sign in to your account"* ]]; then
-              echo "Production is up: $SITE_URL/login renders."
+          for attempt in $(seq 1 60); do
+            live=$(curl --silent --fail "$PRODUCTION_URL/version.txt?attempt=$attempt" || true)
+            if [ "$live" = "$GITHUB_SHA" ]; then
+              echo "Render serves commit $GITHUB_SHA."
               exit 0
             fi
-            sleep 6
+            sleep 10
           done
-          echo "::error::$SITE_URL/login did not render the sign-in page."
+          echo "::error::After 10 minutes $PRODUCTION_URL serves commit '${live:-unknown}', not $GITHUB_SHA. Check the deploy in the Render dashboard."
           exit 1
+
+      - name: Open /login on the production URL
+        run: |
+          html=$(curl --silent --fail --location "$PRODUCTION_URL/login" || true)
+          if [[ "$html" == *"Sign in to your account"* ]]; then
+            echo "Production is up: $PRODUCTION_URL/login renders."
+          else
+            echo "::error::$PRODUCTION_URL/login did not render the sign-in page."
+            exit 1
+          fi
