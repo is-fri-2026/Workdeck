@@ -279,7 +279,7 @@ Implementation rules:
 | Data access | Both apps use `supabase-js`, and Row Level Security enforces permissions |
 | Status changes | PostgreSQL functions, so both apps follow the same rules in section 6.4 |
 | Privileged actions | Edge Functions for creating, resetting, and deactivating accounts, for company deletion, and for map provider calls |
-| Web hosting | Vercel |
+| Web hosting | Render, running a Docker image of the web app |
 | Mobile delivery | Android APK built with EAS and installed through a link |
 | Push | Expo Push with Firebase Cloud Messaging on Android |
 | Design | Tokens and rules from `docs/design.md`, using the shared component libraries |
@@ -291,7 +291,7 @@ Implementation rules:
 
 ### 12.1 Deliverables
 
-1. Web app for the administrator and managers, hosted on Vercel.
+1. Web app for the administrator and managers, hosted on Render.
 2. Android app for technicians, delivered as an APK.
 3. Supabase backend with migrations, access rules, status logic, and Edge Functions.
 4. Project documentation in English.
@@ -308,7 +308,7 @@ Ownership of the shared backend is not yet assigned (see section 15).
 ### 12.3 Dependencies
 
 - **Layout prototypes:** an approximate prototype for each feature, supplied by the team before that feature's screens are built.
-- **Service accounts:** Supabase, Vercel, Expo/EAS, Firebase (for Android push), openrouteservice, and Google AI Studio (a Gemini API key).
+- **Service accounts:** Supabase, Render, Expo/EAS, Firebase (for Android push), openrouteservice, and Google AI Studio (a Gemini API key).
 
 ### 12.4 Proposed build order
 
@@ -322,7 +322,7 @@ Each step with screens starts when its prototypes are available.
 6. Map, route, and Google Maps link
 7. Push notifications and the web notification center
 8. Dashboards, workload, calendars, and statistics
-9. Vercel deployment and the Android APK build
+9. Render deployment and the Android APK build
 
 ### 12.5 Acceptance criteria
 

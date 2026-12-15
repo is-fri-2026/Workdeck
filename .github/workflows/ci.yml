@@ -1,0 +1,49 @@
+# CI: checks every pull request to main.
+# The same checks also run first in deploy.yml, so nothing reaches
+# production without passing them. A red result blocks the merge once
+# the branch rule for main is on (docs/Tech.md section 13.4).
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  # Lets deploy.yml run this workflow as its first step.
+  workflow_call:
+
+# The workflow only reads the code.
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    # The branch rule for main requires a check with this exact name.
+    name: Typecheck, lint, tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Get the code
+        uses: actions/checkout@v7
+
+      # Takes the pnpm version from "packageManager" in package.json.
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+
+      # Caches the pnpm store, so later runs install much faster.
+      - name: Install Node 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      # --frozen-lockfile fails if pnpm-lock.yaml does not match package.json.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Unit tests
+        run: pnpm vitest run

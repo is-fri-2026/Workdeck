@@ -22,7 +22,7 @@ Workdeck has two applications on one Supabase backend. The system administrator 
 
 ```mermaid
 flowchart LR
-  web["Web app (Next.js on Vercel)<br/>Administrator and managers"]
+  web["Web app (Next.js on Render)<br/>Administrator and managers"]
   mobile["Android app (Expo APK)<br/>Technicians"]
 
   subgraph supabase["Supabase"]
@@ -125,7 +125,9 @@ Charts on the web use the shadcn/ui Chart component, which wraps `recharts`. Met
 | Server functions | Supabase Edge Functions with `npm:@supabase/server@1` | Free | Privileged actions and provider calls |
 | Backend tooling | Supabase MCP | | Migrations, types, advisors, deployment |
 | Data export | Supabase CLI | | Backups only (section 12.1) |
-| Web hosting | Vercel | Hobby | Web app |
+| Web hosting | Render web service, running the Docker image | Free | Web app (section 13.1) |
+| CI and deployment | GitHub Actions | Free | Checks on pull requests, then image, deployment, and live check after a merge (section 13.4) |
+| Container image | Docker, stored in GitHub Container Registry (GHCR) | Free | The image that Render runs (section 13.4) |
 | Mobile builds | EAS Build | Free | APK with an install link |
 | Push | Expo Push with FCM V1 | Free | Android notifications |
 | Map tiles | OpenFreeMap | Free, no key | Map display |
@@ -142,7 +144,7 @@ Charts on the web use the shadcn/ui Chart component, which wraps `recharts`. Met
 | Local Supabase stack | The team uses one hosted project (T-8) |
 | Cache Components, `use cache`, `unstable_cache` | Pages hold per-company data, and the November 2026 Next.js advisories include cross-tenant cache disclosures |
 | EAS Update | Delivery is an APK (PRD section 12.1) |
-| Error tracking service | Vercel and Supabase logs are enough for a demo |
+| Error tracking service | Render and Supabase logs are enough for a demo |
 
 ## 3. Why this stack
 
@@ -295,7 +297,7 @@ Admin list filters live in the URL (`q`, `manager`, `status`, `company`, `action
 - **Role check:** `requireRole()` reads the caller's `profiles` row and is wrapped in React `cache`. Every page and Server Action calls it, because a layout does not re-render on every client navigation.
 - **Role check results:** a temporary password redirects to the password change screen, a technician is signed out with a message (AC-2), and an administrator or manager on the other role's routes goes to their own area.
 - **Sign-in:** `POST /sign-in` is a Route Handler, not a Server Action. A Server Action that sets a cookie makes Next.js re-render `/login`, which redirects a signed-in visitor at once and would remove the sign-in loader. The handler checks that the `Origin` matches the host, as a Server Action does, and returns the account's home. The form shows the loader and navigates there.
-- **Keys:** the web app holds only the publishable key, so the secret key never reaches Next.js or Vercel.
+- **Keys:** the web app holds only the publishable key, so the secret key never reaches Next.js or Render.
 
 ### 7.3 Reading and writing
 
@@ -444,7 +446,7 @@ PRD section 10 defines the behavior (TEC-6, AC-14). The map and route button app
 
 The whole system uses `Europe/Ljubljana` with weeks starting on Monday (A-17).
 
-- **Always pass the zone.** Vercel runs in UTC, and browsers and phones can be anywhere, so never format a date or calculate a range without naming the zone.
+- **Always pass the zone.** The server on Render runs in UTC, and browsers and phones can be anywhere, so never format a date or calculate a range without naming the zone.
 - **Stored values:** `timestamptz`, set by the server for measured work.
 - **Input:** an appointment's date and time are read as Ljubljana time, then sent as `p_scheduled_start` with `p_estimated_minutes`.
 - **Ranges:** `time.ts` provides day, week, and month ranges as half-open `[from, to)` values for the read functions (`docs/DB.md` section 8.5). They must handle the 23-hour and 25-hour days when daylight saving time changes.
@@ -467,7 +469,7 @@ import '@formatjs/intl-datetimeformat/add-golden-tz.js'
 
 ### 12.1 One Supabase project
 
-The team uses one hosted Supabase project for development and demos (T-8). Choose an EU region for it, and set Vercel Functions to a nearby region, because every page render calls the database.
+The team uses one hosted Supabase project for development and demos (T-8). Choose an EU region for it, and put the Render service in Render's EU region, Frankfurt, because every page render calls the database.
 
 - **Shared data:** work in progress can change or break data entered by hand, so check the data before a presentation.
 - **Backups:** the Free plan has no automatic daily backups, so export the data with the Supabase CLI before a presentation or a risky migration. All other Supabase work stays on the MCP.
@@ -479,24 +481,28 @@ The team uses one hosted Supabase project for development and demos (T-8). Choos
 | Service | Limit | Meaning for Workdeck |
 | --- | --- | --- |
 | Supabase | 2 active projects, 500 MB database, 1 GB files, 5 GB egress | Resize photos before upload, and create signed URLs only when needed |
-| Vercel Hobby | Non-commercial use only, no collaboration on private repositories | See section 13.1 |
+| Render Free | 512 MB RAM and 0.1 CPU. The service sleeps after 15 minutes without traffic and takes about a minute to wake. 750 instance hours a month per workspace. Rollback only to the two previous deploys. | Open the app a minute before a demo (section 13.1) |
 | EAS Free | 15 Android builds, queue waits that can pass 90 minutes | Use EAS for APKs, and build locally during development |
 | openrouteservice | See section 9 | Saved coordinates avoid repeat geocoding |
 | OpenFreeMap | No key and no SLA | The Google Maps button remains the fallback |
 | Gemini API Free | Per project and per model. Forum reports from December 2025 cite about 20 requests per day for Flash. Prompts may be used to improve Google's products. | A draft costs 3 to 5 requests, so only a few drafts fit in a day. Each of the five fallback models has its own limit (section 7.6). Enter demo data only. Manual entry is the fallback (A-56). |
 
-Any move beyond a demo needs a paid Vercel plan and a new check of the openrouteservice terms.
+Any move beyond a demo needs a paid Render instance, which does not sleep, and a new check of the openrouteservice terms.
 
 ### 12.3 Configuration and secrets
 
 | Name | Where it lives | Secret |
 | --- | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `apps/web/.env.local`, Vercel | No |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `apps/web/.env.local`, and GitHub Actions variables, because the Docker build writes them into the image (section 13.4) | No |
 | `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `apps/mobile/.env`, EAS | No |
 | `OPENROUTESERVICE_API_KEY` | Edge Function secret | Yes |
-| `GOOGLE_GENERATIVE_AI_API_KEY` | `apps/web/.env.local`, Vercel. Never with a `NEXT_PUBLIC_` prefix. | Yes |
-| `GEMINI_MODELS` | `apps/web/.env.local`, Vercel. Optional. A comma-separated list of models that replaces the five defaults (section 7.6). | No |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | `apps/web/.env.local`, Render environment. Never with a `NEXT_PUBLIC_` prefix, and never in the Docker image. | Yes |
+| `GEMINI_MODELS` | `apps/web/.env.local`, Render environment. Optional. A comma-separated list of models that replaces the five defaults (section 7.6). | No |
 | `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | Root `.env.local` only, for `scripts/` | Yes |
+| `HOSTNAME=0.0.0.0` | Render environment (section 13.1) | No |
+| `PRODUCTION_URL` | GitHub Actions variables | No |
+| `RENDER_API_KEY`, `RENDER_SERVICE_ID` | GitHub Actions secrets | Yes |
+| GitHub token with only `read:packages` | Render registry credential, so Render can pull the private image | Yes |
 | `project_url`, `secret_key` | Vault (`docs/DB.md` section 7.4) | Yes |
 | Firebase service account key | EAS credentials | Yes |
 
@@ -506,9 +512,11 @@ Edge Functions get `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEYS`, `SUPABASE_SECRET
 
 ### 13.1 Web
 
-The Vercel project uses `apps/web` as its root directory and `main` as its production branch.
+Render runs the web app's Docker image on a Free web service in Frankfurt (T-13). The service pulls `ghcr.io/<owner>/workdeck-web` from GitHub Container Registry with a registry credential: a GitHub token that has only `read:packages`. Its environment holds `GOOGLE_GENERATIVE_AI_API_KEY`, `GEMINI_MODELS` when used, and `HOSTNAME=0.0.0.0`, because Render requires the server to listen on `0.0.0.0`. Render sets `PORT` itself, and the Next.js server reads it. The health check path is `/login`.
 
-Vercel Hobby does not support collaboration on private repositories (T-11). Until the team decides otherwise, the repository stays private and the project sits on Esad's account. Esad's commits deploy automatically if the Git commit email matches the Vercel account. Amil's commits cannot trigger a deployment, so Esad publishes those `apps/web` changes with `vercel deploy --prod`. Making the repository public would remove this limit, but it must contain no secrets first.
+A service that runs an image does not redeploy when a new image appears in the registry. GitHub Actions starts every deployment after a merge to `main` (section 13.4) with a Render API key, so a merge deploys whichever developer wrote the commits.
+
+The Free instance sleeps after 15 minutes without traffic and takes about a minute to wake, so open the app before a presentation (PRD section 14).
 
 ### 13.2 Mobile
 
@@ -519,9 +527,24 @@ Vercel Hobby does not support collaboration on private repositories (T-11). Unti
 
 ### 13.3 Working and releasing
 
-Work happens on short-lived branches, merged to `main` through a pull request, with `pnpm typecheck` and `pnpm lint` run locally first.
+Work happens on short-lived branches, merged to `main` through a pull request, with `pnpm typecheck` and `pnpm lint` run locally first. CI runs them again on the pull request, and a pull request with a failed check is not merged (section 13.4).
 
-Release in this order, because both apps depend on the backend: apply migrations and deploy Edge Functions, deploy the web app, then build a new APK if the mobile app changed. An installed APK does not update by itself, so backend changes must keep working for the APK already on the phones until the new one is installed.
+Release in this order, because both apps depend on the backend: apply migrations and deploy Edge Functions, merge to `main` (which deploys the web app), then build a new APK if the mobile app changed. An installed APK does not update by itself, so backend changes must keep working for the APK already on the phones until the new one is installed.
+
+### 13.4 CI and deployment
+
+Two GitHub Actions workflows live in `.github/workflows/`.
+
+- **`ci.yml`, on every pull request to `main`:** installs with `pnpm install --frozen-lockfile`, then runs `pnpm typecheck`, `pnpm lint`, and `pnpm vitest run` for both apps. A branch rule on `main` requires its check, "Typecheck, lint, tests", to pass before a merge.
+- **`deploy.yml`, on every push to `main`:** each job starts only if the one before it passed.
+  1. **Checks:** runs `ci.yml` again.
+  2. **Docker image:** builds `apps/web/Dockerfile`, starts the image, and confirms that `/login` renders. It then pushes the image to `ghcr.io/<owner>/workdeck-web`, tagged `latest` and `sha-<full commit hash>`.
+  3. **Deploy to Render:** the Render CLI, at a pinned version, runs `render deploys create` with `--image` set to this commit's `sha-` tag and with `--wait`. The job ends only when the new version is live, and fails if the deploy on Render fails.
+  4. **Check the live site:** confirms that `PRODUCTION_URL/login` renders the sign-in page.
+
+Production runs the same image that the workflow started and checked. The Docker build sets `output: "standalone"` in `next.config.ts`, so `next build` writes a self-contained server. The `NEXT_PUBLIC_` values are written into the image at build time, so the GitHub Actions variables must match `apps/web/.env.local`. `GOOGLE_GENERATIVE_AI_API_KEY` is never in the image: Render passes it as an environment variable. To roll back, redeploy an earlier deploy from the Render dashboard. The Free plan keeps only the two previous ones.
+
+On a branch other than `main`, the "Run workflow" button for `deploy.yml` builds and checks the image without pushing or deploying. Use it to test a change to the Dockerfile before a merge.
 
 ## 14. Verification
 
@@ -545,10 +568,11 @@ Release in this order, because both apps depend on the backend: apply migrations
 | T-6 | Mobile calendar and chart | A custom weekly view, and `react-native-gifted-charts`. |
 | T-7 | Photo source | Camera and gallery. The PRD did not settle this, so it is a new product decision to add to PRD section 13. |
 | T-8 | Environments | One hosted Supabase project. |
-| T-9 | Plans | Free plans: Supabase Free, Vercel Hobby, and EAS Free. |
+| T-9 | Plans | Free plans: Supabase Free, Render Free, and EAS Free. Render Free replaced Vercel Hobby on 2026-12-15 (T-13). |
 | T-10 | Backend ownership | Shared. The feature's builder writes the migration, and the other developer reviews it. |
-| T-11 | Vercel and the private repository | Default until the team decides otherwise: private repository, with the project on Esad's Vercel account (section 13.1). |
+| T-11 | Vercel and the private repository | Replaced by T-13 on 2026-12-15. The repository stays private. Render deploys through GitHub Actions, so a commit's author no longer matters for a deployment. |
 | T-12 | AI drafting | Vercel AI SDK with Gemini, in a Server Action without streaming. The agent's tools only read, and a pure function checks its answer (section 7.6). |
+| T-13 | Hosting, CI, and deployment | Render instead of Vercel, because Vercel cannot run a Docker image. GitHub Actions checks every pull request. After a merge it builds a Docker image, pushes it to GHCR, and deploys that image to Render with the Render CLI (sections 13.1 and 13.4). Decided on 2026-12-15. |
 
 ### 15.2 Open checks
 
@@ -563,7 +587,9 @@ These need a real project or device.
 | The real project behaves like the verified SQL (`docs/DB.md` section 13) | First migration | Fix through a new migration |
 | Private Broadcast channels connect without `supabase.realtime.setAuth()` | First subscription | Call `setAuth()` before `subscribe` |
 | `verify_jwt = false` applies to `send-push` when deployed through the MCP, and the Vault key is the one named `default` | First push | Correct the function setting or the Vault secret |
-| Vercel blocks Amil's commits as expected, and accepts pnpm 12 | First deployment | Update section 13.1 |
+| `render deploys create` with `--image` and `--wait` deploys the `sha-` tag and waits on the Free instance. The docs list both flags, but show no example that uses them together. | First run of `deploy.yml` | Use the deploy hook URL with `imgURL`, and poll the live site |
+| The web app binds to `0.0.0.0` on Render and fits in 512 MB RAM | First deployment | Check `HOSTNAME` in the Render environment, or move to a paid instance |
+| `pnpm install --frozen-lockfile` passes on the Linux runner with the current `allowBuilds` list, and the Docker image builds with `--filter web` | First CI run, and the first run of `deploy.yml` | Approve the build in `pnpm-workspace.yaml`, or install without the filter |
 | `@date-fns/tz` 1.5 still needs these polyfills on the current Hermes. The list comes from the 1.3.1 README. | First mobile date screen | Adjust the import list |
 | Inter displays č, ć, š, ž, and đ on Android | First mobile screen | Load a font file that includes Latin Extended |
 | MapLibre 11 with OpenFreeMap on Android | Before the map feature | Replace the tile source, or use an earlier MapLibre version |
@@ -572,7 +598,7 @@ These need a real project or device.
 | Accuracy for real local addresses (PRD section 14) | Before the map feature | Refine the geocoding request |
 | The period of the 15 EAS Android builds. The pricing page does not state it. | First EAS build | Build less often |
 | Which Flash models the free tier offers, and their current daily limits. Results on 2026-11-27 with a new free key: `gemini-2.5-flash` is closed to new users. Every Flash model (`gemini-flash-latest`, 3.5 to 3.8) returned 503 "high demand", even for a one-word prompt. `gemini-flash-lite-latest` answered in under a second, and drafted correctly in 3 to 7 s. Results on 2026-12-14: `gemini-2.5-flash` and `gemini-2.5-flash-lite` return 404. `gemini-3.5-flash`, 3.7 and 3.8 returned 503 or answered after 26 s, and `gemini-flash-latest` did not answer within 40 s. `gemini-3.5-flash-lite` (0.5 s), `gemini-3.6-flash` (1.3 s), `gemini-3-flash-preview` (0.9 s), and `gemini-3.1-flash-lite` (3.7 s) answered. The `-latest` aliases do not say which model they point to, so the fallback list names fixed models. | Before a demo, in AI Studio | Reorder `GEMINI_MODELS` so the models that answer come first |
-| A draft finishes within the Vercel Hobby function time limit | First deployment with AI drafting | Set `maxDuration` on the manager route segment |
+| A draft finishes in an acceptable time on the Render Free instance (0.1 CPU) | First deployment with AI drafting | Move to a paid instance |
 
 ### 15.3 Sources
 
@@ -581,7 +607,7 @@ Checked on 2026-11-07, along with current package data from the npm registry.
 - **Expo:** [SDK 58 changelog](https://expo.dev/changelog/sdk-58.md), [monorepos](https://docs.expo.dev/guides/monorepos/), [FCM credentials](https://docs.expo.dev/push-notifications/fcm-credentials/), [APK builds](https://docs.expo.dev/build-reference/apk/), [pricing](https://expo.dev/pricing)
 - **Next.js:** [November 2026 security release](https://nextjs.org/blog/november-2026-security-release.md)
 - **Supabase:** [Next.js server-side Auth](https://supabase.com/docs/guides/auth/server-side/nextjs), [Expo tutorial](https://supabase.com/docs/guides/getting-started/tutorials/with-expo-react-native.md), [Edge Function Auth](https://supabase.com/docs/guides/functions/auth), [MCP](https://supabase.com/docs/guides/getting-started/mcp), [Realtime authorization](https://supabase.com/docs/guides/realtime/authorization), [backups](https://supabase.com/docs/guides/platform/backups), [pricing](https://supabase.com/pricing)
-- **Vercel:** [Hobby plan](https://vercel.com/docs/plans/hobby), [commits not triggering deployments](https://vercel.com/kb/guide/commits-not-triggering-deployments)
+- **Render** (checked 2026-12-15): [Free instances](https://render.com/docs/free), [deploying an image](https://render.com/docs/deploying-an-image), [deploy hooks](https://render.com/docs/deploy-hooks), [CLI](https://render.com/docs/cli), [web services and ports](https://render.com/docs/web-services), [API keys](https://render.com/docs/api-keys)
 - **Maps:** [openrouteservice host deprecation](https://ask.openrouteservice.org/t/deprecating-api-openrouteservice-org-in-favour-of-api-heigit-org/7912), [old host shutdown notice](https://ask.openrouteservice.org/t/new-web-client-shutting-down-old-clients/8072), [openrouteservice plans](https://openrouteservice.org/plans/), [MapLibre React Native with Expo](https://maplibre.org/maplibre-react-native/docs/setup/expo), [OpenFreeMap quick start](https://openfreemap.org/quick_start/)
 - **AI:** the AI SDK docs shipped in `node_modules/ai/docs` (version 7.0.183, checked 2026-11-27), [Gemini API rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)
 - **Libraries:** [NativeWind installation](https://www.nativewind.dev/docs/getting-started/installation), [React Native Reusables](https://github.com/founded-labs/react-native-reusables), [`@dnd-kit/core`](https://docs.dndkit.com/), [`@date-fns/tz` README](https://app.unpkg.com/@date-fns/tz@1.3.1/files/README.md)

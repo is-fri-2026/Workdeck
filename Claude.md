@@ -28,9 +28,11 @@ In `tasks/`, read only files ending in `.TODO.md` or `.REWORK.md`. Never open a 
 
 ## Verification
 
-There is no test suite, no E2E, and no CI in this project, and you must never create one. Do not install Playwright, Cypress, or Jest. Do not add a testing config, a `test` script, or a CI workflow. Do not write a test that starts a browser.
+GitHub Actions runs `pnpm typecheck`, `pnpm lint`, and `pnpm vitest run` on every pull request to `main`. After a merge it builds the Docker image, deploys it to Render, and checks the live site (`.github/workflows/`, `docs/Tech.md` section 13.4). Change those workflows only when a task asks for it, and add no other kind of check to them.
 
-Verification is three things, in this order:
+There is no E2E suite, and you must never create one. Do not install Playwright, Cypress, or Jest. Do not add a testing config or a `test` script. Do not write a test that starts a browser.
+
+CI does not replace your own checks. Verification is three things, in this order:
 
 1. Static checks: Run `pnpm typecheck` and `pnpm lint`. Both pass clean before you report. Paste the actual output, not a summary.
 
