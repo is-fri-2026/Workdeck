@@ -25,6 +25,14 @@ concurrency:
 permissions:
   contents: read
 
+# Written into the browser JavaScript at build time. Neither value is
+# secret: every visitor's browser receives both (docs/Tech.md section 12.3).
+# They live here, not in repository variables, because only the repository
+# owner can set those. Keep them equal to apps/web/.env.local.
+env:
+  NEXT_PUBLIC_SUPABASE_URL: https://amscgqvhcvrysgenqreu.supabase.co
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable__aC43Nt7gp9wrtwfecxAoA_F9PHUV8g
+
 jobs:
   checks:
     name: Checks
@@ -40,16 +48,6 @@ jobs:
       # Lets GITHUB_TOKEN push to GitHub Container Registry.
       packages: write
     steps:
-      - name: Check the repository variables
-        env:
-          SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
-          SUPABASE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
-        run: |
-          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
-            echo "::error::Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY under Settings > Secrets and variables > Actions > Variables."
-            exit 1
-          fi
-
       - name: Get the code
         uses: actions/checkout@v7
 
@@ -75,9 +73,8 @@ jobs:
             type=raw,value=latest
             type=sha,format=long
 
-      # The NEXT_PUBLIC_ values are written into the JavaScript at build
-      # time, so they are passed here. They are not secret (docs/Tech.md
-      # section 12.3). The Gemini key is never put in the image.
+      # The NEXT_PUBLIC_ values from the env block at the top of this file.
+      # The Gemini key is never put in the image.
       - name: Build the image
         uses: docker/build-push-action@v7
         with:
@@ -89,8 +86,8 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            NEXT_PUBLIC_SUPABASE_URL=${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
-            NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+            NEXT_PUBLIC_SUPABASE_URL=${{ env.NEXT_PUBLIC_SUPABASE_URL }}
+            NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${{ env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

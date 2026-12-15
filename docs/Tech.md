@@ -493,7 +493,7 @@ Any move beyond a demo needs a paid Render instance, which does not sleep, and a
 
 | Name | Where it lives | Secret |
 | --- | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `apps/web/.env.local`, and GitHub Actions variables, because the Docker build writes them into the image (section 13.4) | No |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `apps/web/.env.local`, and the `env` block of `.github/workflows/deploy.yml`, because the Docker build writes them into the image. They sit in the file because only the repository owner, the course professor, can set repository variables (section 13.4). | No |
 | `EXPO_PUBLIC_SUPABASE_URL`, `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `apps/mobile/.env`, EAS | No |
 | `OPENROUTESERVICE_API_KEY` | Edge Function secret | Yes |
 | `GOOGLE_GENERATIVE_AI_API_KEY` | `apps/web/.env.local`, Render environment. Never with a `NEXT_PUBLIC_` prefix, and never in the Docker image. | Yes |
@@ -542,7 +542,7 @@ Two GitHub Actions workflows live in `.github/workflows/`.
   3. **Deploy to Render:** the Render CLI, at a pinned version, runs `render deploys create` with `--image` set to this commit's `sha-` tag and with `--wait`. The job ends only when the new version is live, and fails if the deploy on Render fails.
   4. **Check the live site:** confirms that `PRODUCTION_URL/login` renders the sign-in page.
 
-Production runs the same image that the workflow started and checked. The Docker build sets `output: "standalone"` in `next.config.ts`, so `next build` writes a self-contained server. The `NEXT_PUBLIC_` values are written into the image at build time, so the GitHub Actions variables must match `apps/web/.env.local`. `GOOGLE_GENERATIVE_AI_API_KEY` is never in the image: Render passes it as an environment variable. To roll back, redeploy an earlier deploy from the Render dashboard. The Free plan keeps only the two previous ones.
+Production runs the same image that the workflow started and checked. The Docker build sets `output: "standalone"` in `next.config.ts`, so `next build` writes a self-contained server. The `NEXT_PUBLIC_` values are written into the image at build time, so the `env` block at the top of `deploy.yml` must match `apps/web/.env.local`. `GOOGLE_GENERATIVE_AI_API_KEY` is never in the image: Render passes it as an environment variable. To roll back, redeploy an earlier deploy from the Render dashboard. The Free plan keeps only the two previous ones.
 
 On a branch other than `main`, the "Run workflow" button for `deploy.yml` builds and checks the image without pushing or deploying. Use it to test a change to the Dockerfile before a merge.
 
