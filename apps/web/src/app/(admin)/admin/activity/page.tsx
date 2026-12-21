@@ -42,7 +42,7 @@ export default async function ActivityPage({ searchParams }: PageProps<"/admin/a
   await requireRole("system_admin");
 
   const params = await searchParams;
-  const companyId = z.uuid().safeParse(params.company).success ? (params.company as string) : null;
+  const companyId = z.guid().safeParse(params.company).success ? (params.company as string) : null;
   const action = readAction(params.action);
   const page = readPage(params.page);
   const from = (page - 1) * PAGE_SIZE;
