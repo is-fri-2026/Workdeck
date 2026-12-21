@@ -11,7 +11,7 @@ flowchart LR
     mobile["Android app (Expo APK)<br/>technicians"]
   end
 
-  subgraph vercel["Vercel"]
+  subgraph render["Render (Docker image)"]
     web["Web app (Next.js)<br/>Server Components read<br/>Server Actions write"]
     agent["AI order drafting<br/>(agent in a Server Action)"]
   end
@@ -51,23 +51,24 @@ flowchart LR
   storage --> db
   db --> realtime
 
-  realtime -->|"WebSocket: live order updates"| browser
+  realtime -->|"WebSocket: live order updates<br/>and notifications"| browser
+  realtime -->|"WebSocket: notifications<br/>while the app is open"| mobile
   edge -.->|"planned: send-push"| push
   push -.-> mobile
   edge -.->|"planned: order-route"| ors
   mobile -.->|"planned: in-app map"| tiles
 ```
 
-Dashed lines are planned, for the Should and Could stories in [`proposal.md`](proposal.md). Update this diagram as the system evolves.
+Dashed lines are planned and not part of the first version: push notifications on the phone, and an in-app map with a route. They are the Should and Could stories in [`proposal.md`](proposal.md). Update this diagram as the system evolves.
 
 | Component | Built with | Used by |
 | --- | --- | --- |
-| Web app | Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui, on Vercel | System administrator and managers |
+| Web app | Next.js App Router, TypeScript, Tailwind CSS, shadcn/ui, as a Docker image on Render | System administrator and managers |
 | Android app | React Native with Expo, React Native Reusables, NativeWind, TanStack Query | Technicians |
 | AI order drafting | Vercel AI SDK with Google Gemini, inside the web app's server | Managers, from the Create work order form |
 | Data API | Supabase PostgREST | Both apps and the agent |
 | Edge Functions | Deno on Supabase, `@supabase/server` | Both apps, for privileged actions |
-| Realtime | Supabase Realtime, private Broadcast channels | Manager pages, which refresh when an order of the company changes. The notification center (MGR-17) and the phone's live list are planned. |
+| Realtime | Supabase Realtime, private Broadcast channels | Manager pages, which refresh when an order of the company changes, the web notification center (MGR-17), and the technician's notification list while the app is open |
 | Database | PostgreSQL 17 on Supabase | Everything above |
 
 ## Layers (backend)
@@ -157,21 +158,26 @@ What each role can read:
 
 | Part | Where it runs | How it is deployed |
 | --- | --- | --- |
-| Web app | Vercel, root directory `apps/web` | `main` is the production branch, so a merge to `main` deploys. On the Hobby plan, only commits by the Vercel account owner trigger a deploy, and others are published with `vercel deploy --prod` (`Tech.md` section 13.1). |
+| Web app | Render Free web service in Frankfurt, running the Docker image from `apps/web/Dockerfile` | A merge to `main` runs `deploy.yml`. It builds and checks the image, pushes it to GitHub Container Registry, and starts the deploy through Render's deploy hook, then checks the live site (`Tech.md` sections 13.1 and 13.4). |
 | Android app | Technicians' phones | `eas build -p android --profile preview` builds an APK, and EAS gives an install link. An installed APK does not update by itself. |
 | Database | One hosted Supabase project, used for development and demos | Migration files in `supabase/migrations/` are reviewed by the other developer, then applied through the Supabase MCP (`apply_migration`). After each migration, the security and performance advisors are run. |
 | Edge Functions | Supabase | Deployed through the Supabase MCP. Secrets are set as Edge Function secrets. |
 
-**Checks.** There is no CI pipeline. This is a team rule (see `Claude.md`). Before every pull request, `pnpm typecheck` and `pnpm lint` run locally and must pass.
+**Checks.** Before every pull request, `pnpm typecheck` and `pnpm lint` run locally and must pass. GitHub Actions then runs two workflows in `.github/workflows/`:
+
+- **`ci.yml`, on every pull request to `main`:** `pnpm install --frozen-lockfile`, `pnpm typecheck`, `pnpm lint`, and `pnpm vitest run`. A branch rule on `main` requires this check to pass before a merge.
+- **`deploy.yml`, on every merge to `main`:** runs the checks again, builds the Docker image, starts it and opens `/login`, pushes it to GHCR tagged `latest` and `sha-<commit>`, calls Render's deploy hook with that exact image, then waits until the live site's `/version.txt` holds the commit. Each job starts only when the one before it has passed.
+
+There is no E2E suite. This is a team rule (see `Claude.md`).
 
 **Release order.** Both apps depend on the backend, so a release goes in this order:
 
 ```mermaid
 flowchart LR
-  pr["Pull request<br/>reviewed and merged to main"] --> mig["Apply migrations<br/>(Supabase MCP)"]
-  mig --> fn["Deploy Edge Functions<br/>(Supabase MCP)"]
-  fn --> vercel["Vercel builds<br/>and deploys the web app"]
-  vercel --> apk["EAS builds a new APK<br/>if the mobile app changed"]
+  mig["Apply migrations<br/>(Supabase MCP)"] --> fn["Deploy Edge Functions<br/>(Supabase MCP)"]
+  fn --> pr["Pull request<br/>CI green, merged to main"]
+  pr --> deploy["deploy.yml builds the image<br/>and Render deploys it"]
+  deploy --> apk["EAS builds a new APK<br/>if the mobile app changed"]
 ```
 
 Backend changes must keep working for the APK already on the phones, until the new one is installed.
@@ -180,12 +186,15 @@ Backend changes must keep working for the APK already on the phones, until the n
 
 | Name | Where it lives | Secret |
 | --- | --- | --- |
-| Supabase URL and publishable key | `apps/web/.env.local` and Vercel, `apps/mobile/.env` and EAS | No |
-| `GOOGLE_GENERATIVE_AI_API_KEY` (Gemini) | `apps/web/.env.local` and Vercel, server only | Yes |
-| Supabase secret key | Edge Functions (from the platform), the local shell for `scripts/`, and Vault for the push trigger | Yes |
+| Supabase URL and publishable key | `apps/web/.env.local` and the `env` block of `deploy.yml`, because the Docker build writes them into the image. `apps/mobile/.env` and EAS. | No |
+| `GOOGLE_GENERATIVE_AI_API_KEY` (Gemini) | `apps/web/.env.local` and the Render environment, server only, never in the Docker image | Yes |
+| `GEMINI_MODELS` (optional) | `apps/web/.env.local` and the Render environment | No |
+| Supabase secret key | Edge Functions (from the platform), the root `.env.local` for `scripts/`, and Vault for the push trigger | Yes |
+| Render deploy hook | The deploy job in `deploy.yml`. It can only deploy this one service with an image from this repository. | Yes, low impact |
+| GitHub token with only `read:packages` | Render's registry credential, to pull the image from GHCR | Yes |
 | `OPENROUTESERVICE_API_KEY` (planned) | Edge Function secret | Yes |
 | Firebase service account key (planned) | EAS credentials | Yes |
 
 All `.env*` files are ignored by Git, and no secret is ever committed.
 
-**Logs.** Vercel function logs for the web app and the agent. Supabase logs for the API, Postgres, Auth, and Edge Functions. The agent logs only what went wrong, never the manager's description. Edge Functions never log request bodies, so no password reaches a log.
+**Logs.** Render service logs for the web app and the agent. GitHub Actions run logs for CI and deployments. Supabase logs for the API, Postgres, Auth, and Edge Functions. The agent logs only what went wrong, never the manager's description. Edge Functions never log request bodies, so no password reaches a log.
