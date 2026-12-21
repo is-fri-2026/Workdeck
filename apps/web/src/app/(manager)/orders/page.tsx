@@ -85,7 +85,7 @@ export default async function OrdersPage({ searchParams }: Props) {
   const finished = dayParam(query.finished);
   const page = Math.max(1, parseInt(param(query.page) || "1", 10) || 1);
   const orderParam = param(query.order);
-  const selectedId = z.uuid().safeParse(orderParam).success ? orderParam : undefined;
+  const selectedId = z.guid().safeParse(orderParam).success ? orderParam : undefined;
   const openEdit = param(query.edit) === "1";
 
   const p_statuses = status ? (isGroup(status) ? [...ORDER_STATUS_GROUPS[status]] : [status]) : undefined;

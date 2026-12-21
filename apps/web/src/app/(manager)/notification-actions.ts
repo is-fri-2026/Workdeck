@@ -8,7 +8,7 @@ import { NOTIFICATION_LIMIT } from "@/lib/notifications";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionResult } from "./orders/actions";
 
-const markReadInput = z.array(z.uuid()).max(NOTIFICATION_LIMIT).nullable();
+const markReadInput = z.array(z.guid()).max(NOTIFICATION_LIMIT).nullable();
 
 /**
  * Marks the manager's own notifications as read, or all of them for `null`

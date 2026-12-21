@@ -12,7 +12,7 @@ export type ManagerValues = z.infer<typeof managerSchema>;
 
 /** Add manager to an existing company (ADM-3). */
 export const addManagerSchema = managerSchema.extend({
-  company_id: z.uuid({ error: "Choose a company." }),
+  company_id: z.guid({ error: "Choose a company." }),
 });
 
 export type AddManagerValues = z.infer<typeof addManagerSchema>;

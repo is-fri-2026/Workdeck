@@ -55,7 +55,7 @@ export default async function CalendarPage({ searchParams }: Props) {
     : undefined;
   const specialization = param(query.specialization).trim();
   const orderParam = param(query.order);
-  const selectedId = z.uuid().safeParse(orderParam).success ? orderParam : undefined;
+  const selectedId = z.guid().safeParse(orderParam).success ? orderParam : undefined;
   const range = calendarRange(view, date);
 
   const [entriesResult, breaksResult, unassignedResult, rowsResult, workloadResult, workHours, teamResult, details] =

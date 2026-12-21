@@ -31,7 +31,7 @@ export type ActionResult<T> =
 
 const INVALID_FORM = "Some details are not valid. Check the form and try again.";
 
-const uuidSchema = z.uuid();
+const uuidSchema = z.guid();
 
 // ADM-5: the database compares the typed name and raises name_mismatch.
 const confirmNameSchema = z.string().trim().min(1).max(200);
