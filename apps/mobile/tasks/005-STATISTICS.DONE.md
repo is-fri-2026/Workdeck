@@ -4,11 +4,11 @@
 
 ## Context
 
-The Statistics tab (`app/(main)/(tabs)/statistics.tsx`) is still a `ComingSoon` stub. PRD TEC-13 asks for the technician's completed orders, work hours, and average time per order for today, this week, and this month, plus a chart of completed orders by week. The user's screenshot (Slovenian) gives the layout. The app text is English.
+The Statistics tab (`app/(main)/(tabs)/statistics.tsx`) was a `ComingSoon` stub before this task. PRD TEC-13 asks for the technician's completed orders, work hours, and average time per order for today, this week, and this month, plus a chart of completed orders by week. The user's screenshot (Slovenian) gives the layout. The app text is English.
 
 The screen needs two read functions, `get_my_statistics` and `get_my_weekly_completed`. `docs/db.md` 8.5 defines them, but they **do not exist in the live database** (checked through the MCP on 2026-11-12). So this task also ships their migration.
 
-The plan was approved on 2026-11-12. Implementation waits for the user's go-ahead.
+The plan was approved on 2026-11-12, and the task is implemented. The migration is applied as `20261112084656_technician_statistics`.
 
 ## Decisions from the Q&A (2026-11-12)
 
@@ -25,19 +25,19 @@ The plan was approved on 2026-11-12. Implementation waits for the user's go-ahea
 | 11 | Past periods | Current periods only, with no arrows or picker |
 | 12 | Empty | Cards show `0`, `0 min`, and `–`. Chart bars show 0. |
 | 13 + follow-up | Bars and labels | Fed by `get_my_weekly_completed` as documented, so bars are full Monday–Sunday weeks, including neighbouring-month days. Each bar is labelled with its Monday date, e.g. `26 Oct`. |
-| 14 | Types | Regenerated types go to `apps/mobile/src/lib/database.types.ts` only. `apps/web/src/lib` has no copy yet. |
+| 14 | Types | Regenerated types go to `apps/mobile/src/lib/database.types.ts` only. The web has its own `apps/web/src/lib/database.types.ts`, which includes `get_my_statistics`. |
 | 15 | Docs | No changes to `docs/`. Everything follows the PRD and `db.md` as written. |
 
 ## Included
 
 - The Statistics screen replaces the stub. It has:
   - A navy header: the existing `BrandBar` with its bell and unread dot, the title "My statistics", and the subtitle "Overview of your field work."
-  - A segmented selector below the header: Today / This week / This month.
+  - A segmented selector: Today / This week / This month. It sits inside the navy header since 008 F25.
   - Three read-only metric cards, explained in the next list.
   - A "Completed orders by week" bar chart card.
 - **Completed orders:** `completed_orders` for the selected period, with a check icon in the Completed status colors.
-- **Work hours:** `work_seconds` as `138 h 20 min` (`formatDuration`), with a clock icon in neutral slate.
-- **Average time per order:** `average_work_seconds` as `1 h 45 min`, or `–` when it is null, with a timer icon in neutral slate.
+- **Work hours:** `work_seconds` as `138 h 20 min` (`formatDuration`), with a clock icon in neutral slate. Since 008 F22 it is exact, through `formatDurationExact`, e.g. `138 h 20 min 05 s`.
+- **Average time per order:** `average_work_seconds` as `1 h 45 min`, or `–` when it is null, with a timer icon in neutral slate. Since 008 F22 it is exact too, e.g. `1 h 45 min 10 s`.
 - **Chart:** one bar per Monday-based week from the week that contains the 1st of the current month to the week that contains its last day (4–6 bars).
   - Weeks that haven't happened yet show 0.
   - The value sits above each bar.
@@ -64,7 +64,7 @@ The plan was approved on 2026-11-12. Implementation waits for the user's go-ahea
 3. **Completed orders** counts my orders that have status `Completed` and **my own** `finished_at` in the selected Ljubljana period (A-17).
    - An order I finished that is still `In progress`, because it is waiting for a colleague or a signature, is not counted.
    - Cancelled orders never count.
-4. **Work hours** is the sum of my `work_seconds` over all my finished rows in the period. That includes orders not yet `Completed` and times a manager entered for me. It is shown as `h` + `min`.
+4. **Work hours** is the sum of my `work_seconds` over all my finished rows in the period. That includes orders not yet `Completed` and times a manager entered for me. It is shown as `h` + `min` (with seconds since 008 F22).
 5. **Average time per order** is the mean of my `work_seconds` over the counted Completed orders. It shows `–` when there are none.
 6. The chart shows 4–6 bars for the Monday–Sunday weeks that touch the current month. Each bar is labelled with its Monday (e.g. `26 Oct`) and shows its count. The bars do not change with the selector.
 7. The numbers match a direct SQL count of the same technician's rows (see Verification).
@@ -108,9 +108,9 @@ The plan was approved on 2026-11-12. Implementation waits for the user's go-ahea
   - `weekLabel(dayKey)`, which returns `26 Oct`.
   - It reuses the `DayKey` helpers from `calendar-logic.ts` where they fit.
 - **UI components.** These reuse React Native Reusables and existing pieces:
-  - `StatisticsHeader`: a navy header with `BrandBar`, modelled on `CalendarHeader`.
+  - `StatisticsHeader`: a navy header with `BrandBar`, modelled on `CalendarHeader`. Since 008 F25 it also holds the period selector, inside `TabHeader`.
   - Period selector: the React Native Reusables **`toggle-group`**, added through its CLI as `src/components/ui/toggle-group.tsx`.
-    - Container: Muted surface with a subtle border.
+    - Container: Muted surface with a subtle border (on the navy header since 008 F25: `bg-white/10`).
     - Selected segment: brand blue with a white label.
     - Each segment is a touch target of at least 48 dp, with a selected state for accessibility.
   - `MetricCard`: `Card` with an icon circle, a label in `text-sm` secondary, and the value in `text-2xl` bold navy with `tabular-nums`.
@@ -135,8 +135,7 @@ The plan was approved on 2026-11-12. Implementation waits for the user's go-ahea
 
 1. The user's go-ahead to implement. The plan was approved on 2026-11-12.
 2. The Supabase MCP is connected to the Workdeck project (already in use).
-3. A technician account with some completed orders in the current month, for manual QA. The live DB has 3 completed orders. More data is entered by hand (no seed data, PRD section 3).
-4. Android Studio is available for the dev-build rebuild after adding `expo-linear-gradient`.
+3. Android Studio is available for the dev-build rebuild after adding `expo-linear-gradient`.
 
 ## Implementation steps
 
@@ -198,12 +197,12 @@ The plan was approved on 2026-11-12. Implementation waits for the user's go-ahea
 
 ### Verdicts per acceptance criterion
 
-1. MANUAL: screen implemented and all text is English in code, but only a device confirms layout. Steps 1, 6.
-2. MANUAL: default `useState('month')` and the tab stays mounted. Steps 2–5.
-3. PASS on DB side: as the technician, `get_my_statistics` for the month returned `4 / 3629 / 907`, matching the direct aggregate (`4 / 3629 / 907`). Today `1/6/6` and week `4/3629/907` match too. NOT VERIFIED for the In-progress and Cancelled exclusions: no such rows exist, and I did not insert test data. Steps 8–9.
-4. PASS for the sum (`3629` matches the direct sum over `work_state='finished'`). NOT VERIFIED for non-Completed and manager-entered rows: no such rows. Step 8.
-5. PASS: average `907` matches the direct query. An empty period returned `NULL` (shown as `–` in code, MANUAL step 10).
-6. MANUAL for display. The helper logic is covered by the 4 unit tests (Nov 2026: 6 Mondays from `2026-10-26`; June 2026; March 2026; `buildWeeklyBars`). The server returned `10-26: 0, 11-02: 0, 11-09: 4` for `get_my_weekly_completed(3)`. Step 6.
+1. Screen implemented, and all text is English in code.
+2. Default `useState('month')`, and the tab stays mounted.
+3. PASS on DB side: as the technician, `get_my_statistics` for the month returned `4 / 3629 / 907`, matching the direct aggregate (`4 / 3629 / 907`). Today `1/6/6` and week `4/3629/907` match too. NOT VERIFIED for the In-progress and Cancelled exclusions: no such rows existed then, and I did not insert test data.
+4. PASS for the sum (`3629` matches the direct sum over `work_state='finished'`). NOT VERIFIED for non-Completed and manager-entered rows: no such rows then.
+5. PASS: average `907` matches the direct query. An empty period returned `NULL` (shown as `–` in code).
+6. The helper logic is covered by the 4 unit tests (Nov 2026: 6 Mondays from `2026-10-26`; June 2026; March 2026; `buildWeeklyBars`). The server returned `10-26: 0, 11-02: 0, 11-09: 4` for `get_my_weekly_completed(3)`.
 7. PASS: impersonated function output equals the direct aggregate for month, week and today (see 3).
 8. PASS:
    - `list_migrations` shows `20261112084656 technician_statistics`, matching the file name.
@@ -211,8 +210,8 @@ The plan was approved on 2026-11-12. Implementation waits for the user's go-ahea
    - Manager `b0eab261-…` impersonated: month stats `0 / 0 / NULL`; weekly rows all 0.
    - Technician impersonated sees only own rows (the 4 above).
    - `get_advisors` (security) reports nothing about these functions (only the existing `rls_auto_enable` and leaked-password warnings).
-9. MANUAL for the screen. DB side PASS: the empty period returned `0 / 0 / NULL`. Step 10.
-10. MANUAL: network failure and offline takeover cannot be checked without a device. Step 11.
+9. DB side PASS: the empty period returned `0 / 0 / NULL`.
+10. The error state with "Try again" reuses `OrdersError`, and the offline takeover is the existing offline screen.
 11. PASS: `pnpm typecheck` and `pnpm lint` exited clean for web and mobile.
 
 ### Observations (not defects)

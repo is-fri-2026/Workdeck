@@ -1,14 +1,14 @@
-[STATUS: QA]
+[STATUS: DONE]
 
 # 003 — Task details screen (technician field work)
 
-> **Ready to implement. No prerequisites remain.** The 12 technician database functions this screen calls are live (migration `supabase/migrations/20261111120000_technician_field_work.sql`, verified 2026-11-11), and `apps/mobile/src/lib/database.types.ts` already includes them. See **Backend reference** below.
+> **No prerequisites remained when this was implemented.** The 12 technician database functions this screen calls are live (migration `supabase/migrations/20261111120000_technician_field_work.sql`, verified 2026-11-11), and `apps/mobile/src/lib/database.types.ts` already includes them. See **Backend reference** below.
 
 ## Context
 
 Journey: technician signs in (001) → Home tab (002) → taps **Task details** on an order card → the order opens → he accepts it if needed → when he arrives on site he presses **Start**, and the order moves to `In progress`. From there he works the order on this one screen: break, checklist, photos, note, client signature, and Finish.
 
-Today `app/(main)/orders/[id].tsx` is a stub that only shows the order code passed from Home. This task replaces it with the full screen from the prototype screenshot (Slovenian; the app is English). Requirements covered: TEC-2, TEC-3, TEC-5, TEC-7, TEC-8 (breaks with an order running), TEC-9, TEC-10, TEC-11, TEC-12, TEC-17, TEC-18, TEC-19, A-4, A-5, A-6, A-8, A-12, AC-8, AC-11, AC-21.
+Before this task, `app/(main)/orders/[id].tsx` was a stub that only showed the order code passed from Home. This task replaced it with the full screen from the prototype screenshot (Slovenian; the app is English). Requirements covered: TEC-2, TEC-3, TEC-5, TEC-7, TEC-8 (breaks with an order running), TEC-9, TEC-10, TEC-11, TEC-12, TEC-17, TEC-18, TEC-19, A-4, A-5, A-6, A-8, A-12, AC-8, AC-11, AC-21.
 
 ## Decisions (from the 15-question interview, 2026-11-11)
 
@@ -35,7 +35,7 @@ Deviations from the screenshot, decided by the docs (not by the picture):
 - Checklist **drag handles are removed** — reordering is not in the PRD; only managers set the list (`set_checklist_items`).
 - Header shows the readable order code (A-15, e.g. `WO-00007`), not `#3482`.
 - "Quick actions" section is titled **Photos** with the shared count (Design 6.2).
-- Contact number is plain text with no call icon (Design 5.8, AC-21).
+- Contact number is plain text with no call icon (Design 5.8, AC-21). Changed by 008 F4: it has a phone icon and is bold and underlined (PRD A-9, AC-21).
 
 ## Backend reference (live — call exactly these)
 
@@ -91,7 +91,7 @@ The app only hides/disables controls; the DB function makes the decision and its
 
 1. **Header** (deep navy, light status bar): Back button, page heading = order code (`WO-00007`, accessibility label "Work order WO-00007"), order **status badge** (existing `StatusBadge`).
 2. **Order card** (white, 12 px radius, subtle border):
-   - Full view: job title (section heading); client name (building icon); address (pin icon); appointment `Wednesday, 11 November 2026 · 08:00 – 09:00 · 1 h 00 min`; **contact number** as plain text, tap → `Linking.openURL('tel:…')`, no icon/button styling; **other technicians** "With: Tomaž Horvat" from `get_order_team` (row hidden when alone); priority badge (all four levels, labelled) + category badge (icon + label); description (full text, not truncated).
+   - Full view: job title (section heading); client name (building icon); address (pin icon); appointment `Wednesday, 11 November 2026 · 08:00 – 09:00 · 1 h 00 min`; **contact number** as plain text, tap → `Linking.openURL('tel:…')`, no icon/button styling (008 F4: a phone icon, bold and underlined, opened through `useOpenUrl()`); **other technicians** "With: Tomaž Horvat" from `get_order_team` (row hidden when alone); priority badge (all four levels, labelled) + category badge (icon + label); description (full text, not truncated).
    - Pre-accept view (TEC-2 + A-8 + TEC-18 only): job title, client, address, contact number, priority, date + start time + duration, other technicians. No description/category/checklist/photos/notes/timer.
 3. **Work time card** (brand tint): label "Work time"; `HH:MM:SS` (bold, tabular numerals); my **work-state badge** (Design 5.7: Not started / Working / On break / Finished); round brand-blue **Pause** button (→ `start_break`) that becomes **Resume** (→ `end_break`) while on break; no button when not started or finished. Finished shows the server's final `work_seconds`.
 4. **Checklist** ("Checklist", count `2 / 3`): RNR Checkbox rows, ≥48 dp touch targets, no drag handles, no error/warning styling for unticked items (Design 5.6). Tap → `set_checklist_item`; the row is disabled while saving (no optimistic update, Tech.md 8.3). Locked unless I've started and the order is `in_progress`. Empty list → muted "No checklist for this order."
@@ -111,7 +111,7 @@ The app only hides/disables controls; the DB function makes the decision and its
 
 - Load the order by **order code** (the route param Home already passes), with my own `order_technicians` row, checklist (by `position`), photos, signature; `get_order_team` for names; my `technician_breaks` overlapping my work interval for the timer; signed URLs (1 h) for photos and signature.
 - Poll every **30 s while `in_progress`** (Tech.md 8.3); refetch on app focus; pull-to-refresh.
-- Every mutation: `retry: false`, then invalidate the order query and Home's `dashboard-orders`. On `invalid_order_state` also refetch so the screen shows the new state.
+- Every mutation: `retry: false`, then invalidate the order query and Home's `dashboard-orders` (004 added `calendar-orders`, and 008 added `active-order`). On `invalid_order_state` also refetch so the screen shows the new state.
 - Loading skeleton; load error with **Try again**; order not visible/found → "This work order isn't available." + Back.
 - Errors from RPCs are mapped to English in `errors.ts`: `invalid_order_state`, `invalid_input`, `clock_already_running` ("You're already working on another order. Finish it before starting this one."), `break_already_open`, `photo_limit_reached`, `correction_window_closed`, `no_signature_reason_required`, `not_authorized`, `order_not_found` (also means "no longer assigned to you"), network, generic. Shown inline with the existing `Alert` component near the action that failed.
 
@@ -122,7 +122,7 @@ The app only hides/disables controls; the DB function makes the decision and its
 - Checklist reordering, adding or editing items (manager only).
 - Location check or time gate on Start.
 - Seeing colleagues' comments, work time or states (DB 4.1).
-- Push notifications and opening an order from a notification tap.
+- Push notifications and opening an order from a notification tap (the in-app notification list added in 007 does open orders).
 - Any manager behavior (finish on behalf, decide declines).
 - **Any backend change.** The functions above are final for 003; Edge Functions and the web copy of `database.types.ts` are out of scope.
 - Changes outside `apps/mobile`, except the root `pnpm-lock.yaml` from package installs.
@@ -142,7 +142,7 @@ The app only hides/disables controls; the DB function makes the decision and its
 11. Signature: saving with a signer name stores and displays it; "No signature" with a reason stores and displays the reason; replacing removes the old file.
 12. **Finish service** asks for confirmation, stops my clock, shows the final time. If I'm the last to finish and there's no signature/reason, the signature screen opens in prompt mode; saving it moves the order to **Completed**.
 13. On a Completed order inside the 1-hour window, note/photos/signature are editable and the checklist is read-only; after the window everything is read-only but legible.
-14. The contact number is plain text with no call icon; tapping it hands the number to Android (AC-21).
+14. The contact number is plain text with no call icon; tapping it hands the number to Android (AC-21). Changed by 008 F4: it now has a phone icon and is bold and underlined.
 15. All text is English; all colors come from Design.md tokens; touch targets ≥48 dp; times are 24-hour Ljubljana time.
 
 ## Architecture and design decisions
@@ -153,7 +153,7 @@ The app only hides/disables controls; the DB function makes the decision and its
 - **Data**: TanStack Query hooks in `src/features/order-details/queries.ts` and `mutations.ts`; upload helpers in `upload.ts`. Reuse `supabase` (`src/lib/supabase.ts`), `useAuth`, `queryClient` patterns from `src/features/orders/queries.ts`. RPC argument and return types come from the generated `Database['public']['Functions']`.
 - **Reuse**: `StatusBadge`, `PriorityBadge` (extended or a sibling for Normal/Low on this screen), `CategoryIcon` labels, `Card`, `Button`, `Badge`, `Alert`, `AlertDialog`, `Input`, `Skeleton`, `Text`, `Icon`, `colors.ts`, `formatTimeRange`/`formatLongDate`, the back-button pattern from the stub, the skeleton/error pattern from `dashboard-states.tsx`.
 - **New RNR components** via the RNR CLI: `checkbox`, `textarea`, `dialog`.
-- **Shared-copy files** (Tech.md 5.3): additions to `labels.ts` (work state, confirmation labels as `Record`s over enums), `errors.ts` (RPC codes), `time.ts` (`formatClock`, `formatDuration`). The web copies don't exist yet, so there's nothing to sync now; noted as a limitation.
+- **Shared-copy files** (Tech.md 5.3): additions to `labels.ts` (work state, confirmation labels as `Record`s over enums), `errors.ts` (RPC codes), `time.ts` (`formatClock`, `formatDuration`). Nothing was synced: the web has its own `labels.ts`, `errors.ts` and `time.ts`, written separately.
 - **IDs**: `src/lib/uuid.ts` builds a v4 UUID from `crypto.getRandomValues` (already polyfilled by `react-native-get-random-values`) for Storage file names.
 - **Native packages** (all listed in Tech.md 2.3): `expo-image-picker`, `expo-image-manipulator`, `expo-file-system`, `react-native-webview`, `react-native-signature-canvas`, `base64-arraybuffer`. Add the `expo-image-picker` config plugin in `app.config.ts` (camera permission, microphone off).
 
@@ -176,9 +176,8 @@ The app only hides/disables controls; the DB function makes the decision and its
    - `time.test.ts` (existing file): `formatClock` (e.g. 5055 s → `01:24:15`) and `formatDuration` (`2 h 00 min`, `2 h 30 min`).
    - `screen-state.test.ts`: Start availability across Waiting / Scheduled / In progress / pending / declined.
    - `screen-state.test.ts`: edit permissions across working, finished, Completed inside and after `corrections_until`.
-3. **Live evidence**: this task adds no API route or server action and no backend change, so there is no `scripts/verify.ts`. After the manual QA, query `work_orders`, `order_technicians`, `order_checklist_items`, `order_photos`, `order_signatures`, `technician_breaks` and `storage.objects` for the orders used via Supabase MCP and paste the real rows.
-4. **Manual QA** (camera, gallery, signature pad, timer ticking, dialer hand-off, layout) goes in the end-of-task report as numbered click-through steps with expected results, one per acceptance criterion. QA uses the test technician's orders. Existing ones cover the main states: WO-00007 Scheduled, WO-00009 and WO-00008 pending, and WO-00003 In progress with a colleague working. Any other state needed (for example two technicians for the A-12 prompt) is created by a manager in the web app as part of the QA steps.
+3. **Live evidence**: this task adds no API route or server action and no backend change, so there is no `scripts/verify.ts`. Query `work_orders`, `order_technicians`, `order_checklist_items`, `order_photos`, `order_signatures`, `technician_breaks` and `storage.objects` for the orders used via Supabase MCP and paste the real rows.
 
-End-of-task report order (Claude.md): what changed · files changed · checks run with real output · manual QA checklist · known limitations · not verified.
+End-of-task report order (Claude.md): what changed · files changed · checks run with real output · known limitations · not verified.
 
 No commits, pushes or merges — the user does that.

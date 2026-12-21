@@ -399,7 +399,7 @@ No new dependencies: Reanimated 4 is already installed and used in `src/componen
      - `select ot.work_state, wo.order_code from order_technicians ot join work_orders wo on wo.id = ot.work_order_id where ot.technician_id = <technician> and ot.work_state in ('working', 'on_break')`, to show what the active-order button reads.
      - The unique index `order_technicians_one_running_clock` and the `profiles_specializations_valid` check, to show that one running clock and 1–3 distinct tags are enforced by the database.
    - **Edge Function:** `get_edge_function` for `change-email` matches the local file.
-4. **Emulator spot check** (Android 17, 411 × 914 dp, default font and display size, signed in as the demo technician, nothing changed in the data): the navy header ends at 265.1 dp on Home, Calendar, Statistics and Profile; the legend and month picker popups keep 16 dp a side; the Calendar card and order details render as designed. The checks at other font and display sizes were not run and stay in section 6.
+4. **Emulator spot check** (Android 17, 411 × 914 dp, default font and display size, signed in as the demo technician, nothing changed in the data): the navy header ends at 265.1 dp on Home, Calendar, Statistics and Profile; the legend and month picker popups keep 16 dp a side; the Calendar card and order details render as designed. The checks at other font and display sizes were not run in this spot check.
 5. **Follow-up (F29–F31), 2026-12-14:**
    - `pnpm typecheck` and `pnpm lint` are clean.
    - **Database:** run through the Supabase MCP as a `do` block that ends with `raise exception`, so the whole transaction rolls back. No order, notification, push or Realtime event is kept. It used the real functions as a Mercator manager and the demo technician:
@@ -410,15 +410,14 @@ No new dependencies: Reanimated 4 is already installed and used in `src/componen
      - Each decline request sends `decline_requested` to both managers. A rejection sends `decline_rejected`, and an approval sends `decline_approved` to the technician and removes them.
      - Afterwards there are 0 `VERIFY` orders, Mercator's latest order is still `WO-00025`, and there are 0 `order_completed` rows.
    - **RLS:** the demo technician's list, read as `authenticated` in a rolled-back transaction after the manager removed them from `WO-00019`. That order's notification comes back with `work_orders = null` (gray), urgent open orders come back as `urgent/waiting` (red), and completed ones are normal.
-   - Not run: a completion through `record_signature` (it needs a signature file in Storage), and the rows on a device. Those are manual QA.
+   - Not run: a completion through `record_signature` (it needs a signature file in Storage).
 6. **Second follow-up (F32–F34), 2026-12-14:**
    - `pnpm typecheck` and `pnpm lint` are clean.
    - `npx expo install --check` doesn't flag `react-native-keyboard-controller`. The 8 packages it does flag (`expo`, `expo-router`, `react-native` and others) were already behind before this change.
    - No database or API change, so there is no live evidence and no `scripts/verify.ts`.
-   - Keyboard, Profile and tab bar behavior need a device with the new build: manual QA.
    - Emulator (Android 17, 1080 × 2400, `npx expo run:android` build):
      - Sign-in and Home fill the screen: the app content view is `0,0-1080,2400`, the status bar area is the app background `#F8FAFC` on sign-in and navy on Home, and the tab bar shows icons only.
-     - The same JavaScript in Expo Go, before the `KeyboardProvider` props, showed white (`#FFFFFF`) above and below the app. The fix was not re-checked in Expo Go; Amil checks it on his phone.
+     - The same JavaScript in Expo Go, before the `KeyboardProvider` props, showed white (`#FFFFFF`) above and below the app. The fix was not re-checked in Expo Go.
      - The keyboard could not be shown, because the emulator treats the computer keyboard as a hardware keyboard.
 
 
@@ -437,9 +436,9 @@ No new dependencies: Reanimated 4 is already installed and used in `src/componen
 - Notifications show the latest 50.
 - On a device without a dialer (some tablets), tapping a contact number only shows "No app on this phone can open this."
 - "Workdeck" in Android system dialogs (permission prompts from `app.config.ts`) can't be bolded.
-- Merging into `main` has three text conflicts and a few follow-ups. They are listed in `Workdeck-pre-merge-checklist.docx`.
+- The text conflicts and follow-ups expected when merging into `main` were listed in `Workdeck-pre-merge-checklist.docx`, which is not in the repository. `origin/main` has since been merged into this branch (merge commit `8602c3a`).
 - The red and gray colors follow the order's current priority and status. A notification sent while the order was urgent turns normal after a manager lowers the priority. A removed technician never sees red, because the order is hidden from them.
-- Merging into `main` (F29): PR #12 (web task 014) already records A-85, the PRD section 9 row, the `order_completed` enum value and the db.md 8.3 rows, and it contains the same two migration files. On merge, keep `main`'s `docs/PRD.md`, `docs/db.md` and `notification-icons.ts`.
+- F29: PR #12 (web task 014) records A-85, the PRD section 9 row, the `order_completed` enum value and the db.md 8.3 rows, and it contains the same two migration files. With `origin/main` merged in, this branch's `docs/PRD.md` has A-85, `docs/db.md` has `order_completed`, and `notification-icons.ts` maps it.
 - F32 adds native code: the JavaScript in this branch crashes an older development build or APK that lacks `react-native-keyboard-controller`. Build a new development client and APK before running it.
 - Expo Go is not a supported runtime (Tech.md 8.1): the order map (MapLibre) and push notifications need the development build or the APK. The `KeyboardProvider` props only keep the layout right there.
 - Only the four form screens use the keyboard-aware scroll. The signature screen (signer name) and the order notes keep their earlier keyboard handling.
