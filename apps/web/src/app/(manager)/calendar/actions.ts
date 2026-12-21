@@ -9,10 +9,10 @@ import type { ActionResult } from "../orders/actions";
 import { revalidateOrders } from "../orders/revalidate";
 
 const scheduleInput = z.object({
-  orderId: z.uuid(),
+  orderId: z.guid(),
   start: z.iso.datetime({ offset: true }),
   minutes: z.number().int().min(MIN_ORDER_MINUTES).max(MAX_ORDER_MINUTES),
-  technicianIds: z.array(z.uuid()).max(50),
+  technicianIds: z.array(z.guid()).max(50),
 });
 
 /**

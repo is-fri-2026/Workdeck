@@ -46,7 +46,7 @@ export default async function CompanyPage({ params }: PageProps<"/admin/companie
   await requireRole("system_admin");
 
   const { id } = await params;
-  if (!z.uuid().safeParse(id).success) notFound();
+  if (!z.guid().safeParse(id).success) notFound();
 
   const supabase = await createClient();
   const [companyResult, managersResult, activityResult] = await Promise.all([

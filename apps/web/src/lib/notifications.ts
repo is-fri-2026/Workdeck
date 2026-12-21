@@ -27,9 +27,9 @@ export const NOTIFICATION_COLUMNS = "id, type, title, body, read_at, created_at,
  */
 export const notificationPayloadSchema = z
   .object({
-    id: z.uuid(),
+    id: z.guid(),
     type: z.enum(Constants.public.Enums.notification_type),
-    work_order_id: z.uuid(),
+    work_order_id: z.guid(),
     title: z.string(),
     body: z.string(),
     created_at: z.iso.datetime({ offset: true }),

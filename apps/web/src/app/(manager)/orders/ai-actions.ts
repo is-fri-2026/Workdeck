@@ -21,7 +21,7 @@ const AI_FAILED = "AI could not draft this order. Try again or fill in the form 
 
 const draftInput = z.object({
   text: z.string().trim().min(AI_TEXT_MIN).max(AI_TEXT_MAX),
-  technicianId: z.uuid().optional(),
+  technicianId: z.guid().optional(),
 });
 
 /** 429 is the free tier's limit, and 503 is Gemini's "high demand". Both pass with time. */

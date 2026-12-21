@@ -45,12 +45,12 @@ export const orderFormSchema = z.object({
     .int()
     .min(15, { error: "Choose a duration." })
     .max(480, { error: "Choose a duration." }),
-  technician_ids: z.array(z.uuid()).max(100),
+  technician_ids: z.array(z.guid()).max(100),
   // An item with an ID is an existing one, so it keeps its tick when edited.
   checklist: z
     .array(
       z.object({
-        id: z.uuid().nullable(),
+        id: z.guid().nullable(),
         label: z.string().trim().max(MAX_CHECKLIST_LABEL, { error: `Use at most ${MAX_CHECKLIST_LABEL} characters.` }),
       }),
     )

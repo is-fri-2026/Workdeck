@@ -62,7 +62,7 @@ export type UpdatedOrder = { code: string };
 export async function updateWorkOrder(orderId: string, values: OrderFormInput): Promise<ActionResult<UpdatedOrder>> {
   await requireRole("manager");
 
-  const id = z.uuid().safeParse(orderId);
+  const id = z.guid().safeParse(orderId);
   const parsed = editOrderSchema.safeParse(values);
   if (!id.success || !parsed.success) return { ok: false, error: INVALID_FORM };
 
@@ -152,7 +152,7 @@ export async function updateWorkOrder(orderId: string, values: OrderFormInput): 
 export async function cancelWorkOrder(orderId: string): Promise<ActionResult<null>> {
   await requireRole("manager");
 
-  const id = z.uuid().safeParse(orderId);
+  const id = z.guid().safeParse(orderId);
   if (!id.success) return { ok: false, error: INVALID_FORM };
 
   const supabase = await createClient();
@@ -163,7 +163,7 @@ export async function cancelWorkOrder(orderId: string): Promise<ActionResult<nul
   return { ok: true, data: null };
 }
 
-const declineDecisionInput = z.object({ requestId: z.uuid(), approve: z.boolean() });
+const declineDecisionInput = z.object({ requestId: z.guid(), approve: z.boolean() });
 
 /**
  * Approves or rejects a technician's decline request (MGR-10, AC-5). Approval
@@ -186,7 +186,7 @@ export async function decideDeclineRequest(requestId: string, approve: boolean):
   return { ok: true, data: null };
 }
 
-const finishOnBehalfIds = z.object({ orderId: z.uuid(), technicianId: z.uuid() });
+const finishOnBehalfIds = z.object({ orderId: z.guid(), technicianId: z.guid() });
 
 /**
  * Finishes work for an assigned technician who did not press Finish (MGR-11,
@@ -218,11 +218,11 @@ export async function finishWorkOnBehalf(
 }
 
 const conflictInput = z.object({
-  technicianIds: z.array(z.uuid()).max(100),
+  technicianIds: z.array(z.guid()).max(100),
   date: z.string(),
   time: z.string(),
   minutes: z.number().int().min(15).max(480),
-  excludeOrderId: z.uuid().optional(),
+  excludeOrderId: z.guid().optional(),
 });
 
 /** Overlaps with accepted, open orders of the chosen technicians. A warning only (MGR-7, AC-12). */

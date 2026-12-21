@@ -50,7 +50,7 @@ export async function addTechnician(
   };
 }
 
-const uuidSchema = z.uuid();
+const uuidSchema = z.guid();
 
 /** A new temporary password for a technician. Always allowed (MGR-13). */
 export async function resetTechnicianPassword(technicianId: string): Promise<ActionResult<Credential>> {
