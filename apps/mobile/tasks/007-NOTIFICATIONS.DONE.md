@@ -1,4 +1,4 @@
-[STATUS: TODO]
+[STATUS: DONE]
 
 # 007 — Notifications (mobile, in-app only)
 
@@ -6,9 +6,9 @@
 
 **Journey:** a technician signs in (001) and lands on the Home tab (002). They tap the bell at the top right and the Notifications screen opens.
 
-**What exists today:**
-- The bell already exists in `src/components/brand-bar.tsx` on all 4 tabs. It shows only a red dot, from `useUnreadNotifications` in `src/features/orders/queries.ts:39`.
-- Tapping it opens `app/(main)/notifications.tsx`, which is a "coming soon" stub.
+**What existed before this task:**
+- The bell was already in `src/components/brand-bar.tsx` on all 4 tabs. It showed only a red dot, from `useUnreadNotifications` in `src/features/orders/queries.ts` (that hook now lives in `src/features/notifications/queries.ts`).
+- Tapping it opened `app/(main)/notifications.tsx`, which was a "coming soon" stub.
 
 **PRD basis:**
 - TEC-16: the technician sees notifications in a list in the app.
@@ -30,8 +30,8 @@
   - the `notifications_dispatch` trigger, which broadcasts `notification_created` on `user:{id}:notifications`
   - the Realtime policy `workdeck_realtime_receive`
 - Existing rows: 5 `order_assigned`, 2 `order_edited`, 1 `order_cancelled` (technician), and 2 `decline_requested` (manager). All are unread.
-- **`mark_notifications_read` is missing.**
-- `decide_decline_request` is missing too (web side), so `decline_approved` and `decline_rejected` are never generated yet.
+- **`mark_notifications_read` was missing.** This task added it (migration `20261204095146_notifications_read`).
+- `decide_decline_request` was missing too (web side), so `decline_approved` and `decline_rejected` were never generated. It exists now (migration `20261212221222_manager_decline_decisions`), and both types are generated.
 
 ## 2. Decisions from the Q&A
 
@@ -48,10 +48,10 @@
 | Q9 | A ghost "Mark all as read" button in the header, shown only when unread > 0. Notifications are never removed. |
 | Q10 | The latest 50 notifications, no paging. |
 | Q13 | If the order is no longer visible to the technician (decline approved, or replaced): the row shows "Order no longer available" and has no chevron. Tapping it only marks it read. |
-| Q14 | A neutral slate icon tile per type. The title carries the meaning. |
+| Q14 | A neutral slate icon tile per type. The title carries the meaning. (Urgent rows use a white tile with a red icon since 008 F31.) |
 
 **Derived from Design.md, not asked. Change these if you disagree:**
-- **Unread row:** brand-tint background (`#EFF6FF`, "informational highlights"), a brand-blue dot, a semibold title, and an accessibility label "Unread". This uses more than colour alone (§1, §8).
+- **Unread row:** brand-tint background (`#EFF6FF`, "informational highlights"), a brand-blue dot, a semibold title, and an accessibility label "Unread". This uses more than colour alone (§1, §8). Since 008 F11 the fill is `bg-primary/15` with a 4 px brand-blue left border, and rows for urgent orders (red) or orders no longer yours (gray) have their own colors (008 F30, F31).
 - **Read row:** white `bg-card` with a normal-weight title.
 - **Badge colour:** keeps the existing `bg-destructive` of today's dot (shipped in 002), with white 11 px semibold tabular numerals.
 - **Notifications from another year** show "10 Nov 2025, 09:30", so the date is not ambiguous.
@@ -83,7 +83,7 @@
 ## 5. Architecture
 
 - **Reads go through RLS.** `supabase.from('notifications').select('id, type, title, body, read_at, created_at, work_order_id, work_orders(id)').order('created_at', { ascending: false }).limit(50)`.
-  - The embedded `work_orders` resource is filtered by RLS. When it is `null`, the order is no longer available (Q13).
+  - The embedded `work_orders` resource is filtered by RLS. When it is `null`, the order is no longer available (Q13). Since 008 F30/F31 it embeds `work_orders(id, priority, status)`, so the row color can follow the order.
   - Fallback, if the composite-FK embed misbehaves: a second query, `work_orders.select('id').in('id', ids)`.
 - **Writes go through the RPC.** Clients have `SELECT` only.
   - `useMarkNotificationsRead` sets `retry: false` and makes no optimistic update (Tech.md §8.3).
@@ -104,6 +104,7 @@
   - `decline_approved` → CircleCheck
   - `decline_rejected` → CircleAlert
   - `decline_requested` → MessageSquareWarning (for managers; never shown to technicians)
+  - `order_completed` → ClipboardCheck (added in 008, for managers; never shown to technicians)
 - **Reused, not recreated:**
   - `Button`, `Card`, `Icon`, `Text`, `Skeleton` (React Native Reusables)
   - `OrdersSkeleton`, `OrdersError` and `OrdersEmpty`. `OrdersEmpty` gains an optional `icon` prop, defaulting to ClipboardList, so the empty state can show a Bell.
@@ -114,7 +115,7 @@
 
 - **None blocking.** The table, RLS, the trigger and the Realtime policy are live. Orders can be created, edited and cancelled from the web, which generates test notifications.
 - **Review checkpoint (Tech.md T-10):** the migration SQL is shown in chat. It is applied only after Amil says go, after Esad's review if wanted.
-- **For QA:** one technician account and one manager account in the same company. The technician's sign-in details go in the shell as `VERIFY_EMAIL` and `VERIFY_PASSWORD` for `scripts/verify.ts`, and are never written to a file.
+- **For `scripts/verify.ts`:** the technician's sign-in details go in the shell as `VERIFY_EMAIL` and `VERIFY_PASSWORD`, and are never written to a file.
 
 ## 7. Files
 
@@ -140,11 +141,11 @@
 - `src/lib/time.ts` and `src/lib/time.test.ts`: `formatRelativeTime(date, now?)` and its tests
 - `src/lib/errors.ts`: `notificationsLoadFailed: "We couldn't load your notifications."`
 - `src/lib/database.types.ts`: regenerated
-- `tasks/007-NOTIFICATIONS.TODO.md`: this spec
+- `tasks/007-NOTIFICATIONS.TODO.md`: this spec (now `007-NOTIFICATIONS.DONE.md`)
 
 ## 8. Implementation steps
 
-1. **Save the spec.** Write this file to `apps/mobile/tasks/007-NOTIFICATIONS.TODO.md`.
+1. **Save the spec.** Write this file to `apps/mobile/tasks/007-NOTIFICATIONS.TODO.md` (it is `007-NOTIFICATIONS.DONE.md` now).
 2. **Write the migration.** It follows the DB.md §8.1 pattern and creates no table, so no RLS change is needed.
    - `private.mark_notifications_read`:
      - `plpgsql security definer`, `search_path = ''`
@@ -217,73 +218,16 @@
    - (d) calls the RPC with a manager's notification ID, then the MCP query confirms that row is still unread
    - (e) subscribes to its own private topic and expects `SUBSCRIBED`, then to another user's topic and expects an error
 
-   The script does not mark all as read, so unread rows remain for the on-camera QA. Paste the output, then delete the file.
-5. **Manual QA** covers the rest. The draft list is below; the final checklist comes in the end-of-task report.
-   1. Sign in as the technician. The bell shows the unread count on Home, Calendar, Statistics and Profile.
-   2. Tap the bell. Expect the list, tints, times, and "Mark all as read".
-   3. Tap an unread "Work order updated" row. Its order opens. Go back: the row is read, and the count is down by 1.
-   4. On the web, a manager edits an order assigned to this technician while the technician is on the Notifications screen. A new row appears at the top within a few seconds.
-   5. Repeat step 4 with the technician on the Home tab. The badge increments live.
-   6. On the web, the manager removes the technician from an order. That order's notification shows "Order no longer available", and tapping it only marks it read.
-   7. A cancelled-order notification opens the order in its cancelled state.
-   8. Tap "Mark all as read". All tints clear, the button hides, and the badge hides.
-   9. Pull to refresh.
-   10. With 10 or more unread, the badge shows "9+".
-   11. A technician with no notifications sees "No notifications yet".
-   12. In airplane mode, the existing offline screen shows.
+   The script does not mark all as read, so the other unread rows are left as they were. Paste the output, then delete the file.
 
 ## 11. Known limitations
 
 - **No push.** Nothing alerts the technician while the app is closed. The push half of TEC-16 and AC-16 is not met, and PRD §13 should record this.
-- **Decline notifications.** `decline_approved` and `decline_rejected` can't be QA'd until the web builds `decide_decline_request`.
 - **History.** Only the latest 50 notifications are reachable.
-- **Web copies not updated.** `apps/web/src/lib/database.types.ts` and `time.ts` stay unchanged, against Tech.md §5.3. The change is additive, so web typecheck is unaffected, but Esad should regenerate the types.
+- **Web copies not updated by this task.** `apps/web/src/lib/database.types.ts` and `time.ts` were left unchanged, against Tech.md §5.3. The change is additive, so web typecheck is unaffected. The web types include `mark_notifications_read`. The web `time.ts` has no `formatRelativeTime`.
 - **Silent mark-read failure.** Marking read on a row tap is fire-and-forget. If it fails, the row just stays unread and nothing tells the technician.
 - **Realtime authorization is cached** per connection (DB.md §7.3).
-- **Migration file mismatch (observation only).** The local migration `20261111120000_technician_field_work.sql` has no matching version in the applied migrations list. It is not touched.
 
-## Review findings
-
-Reviewed on 2026-12-04. Result: **1 FAIL** (criterion 4), so the task goes to rework.
-
-### Confirmed defect
-
-**F1 — Relative times freeze and never update (criterion 4). Severity: medium.**
-
-- **Affected behavior:** a row's time (visible and in its accessibility label) stays at the value from its first render. Pull-to-refresh, live updates, mark-read and returning from an order do not change it. "Just now" can still show hours later, and can sit beside newer rows. It is only recalculated when the row is unmounted, for example by leaving the Notifications screen and opening it again.
-- **Cause:** `app.config.ts` enables the React Compiler. `src/features/notifications/notification-row.tsx:24` calls `formatRelativeTime(notification.created_at)`, which reads the clock internally. The compiler therefore caches the result on `created_at` only.
-- **Evidence:** the app's Babel config emits `if($[1]!==notification.created_at){t1=formatRelativeTime(notification.created_at);…}else{t1=$[2];}`. Running the compiled component as one instance, with the clock moved forward:
-
-  ```
-  first render, 10 s after creation : Work order updated. WO-00014. Just now. Unread.
-  re-render 3 h later               : Work order updated. WO-00014. Just now. Unread.
-  re-render after mark-read refetch : Work order updated. WO-00014. Just now.
-  expected time (formatRelativeTime): 3 h ago
-  ```
-
-- **Reproduce:**
-  1. Open the Notifications screen as the technician.
-  2. As the manager, edit an order assigned to that technician. A new row appears with "Just now".
-  3. Wait 3 minutes without leaving the screen, then pull to refresh.
-  4. Expected: "3 min ago". Actual (predicted by the run above, not clicked on a device): "Just now".
-- **Done when:** after step 3 the row shows the current relative time. The four existing `formatRelativeTime` tests do not cover this, because the formatter itself is correct.
-
-### Verdicts
-
-| # | Criterion | Verdict | Evidence or reason |
-| --- | --- | --- | --- |
-| 1 | Bell badge | MANUAL | M1 |
-| 2 | Opening the screen | MANUAL | M2 |
-| 3 | List contents | MANUAL | M3. The app's query sends `order=created_at.desc&limit=50`, and RLS showed the technician 13 own rows and 0 others. The 50 cap itself is not verified (U1). |
-| 4 | Row contents | **FAIL** | F1. Icons, diacritics and wrapping still need M4. |
-| 5 | Unread rows | MANUAL | M5 |
-| 6 | Available order | MANUAL | M6. In the database, marking one ID took unread from 12 to 11. |
-| 7 | Unavailable order | MANUAL | M7 |
-| 8 | Mark all as read | MANUAL | M8. In the database, mark all took the caller to 0 unread and removed no rows. |
-| 9 | Live updates | MANUAL | M9. The Realtime subscription was not exercised (U2). |
-| 10 | Screen states | MANUAL | M10 |
-| 11 | Database security | **PASS** | MCP and API results below. |
-| 12 | Design and checks | MANUAL | Typecheck, lint and tests pass (below). Design and touch targets need M11. |
 
 ### Checks run
 
@@ -332,48 +276,3 @@ control: select=id,push_tokens(id)                                              
 The control shows that a broken embed would have failed with PGRST200, so the `work_orders(id)` embed resolves.
 
 `pnpm tsx` failed with `Command "tsx" not found`, so the script ran with `node scripts/verify.ts` (Node 26).
-
-### Uncertainties (not confirmed defects)
-
-- **U1 — 50 cap.** NOT VERIFIED on data: the technician has 13 notifications.
-- **U2 — Realtime.** NOT VERIFIED: `VERIFY_EMAIL` and `VERIFY_PASSWORD` were not set. This also means §10 step 4 (a)–(e) was not run signed in, including the own-topic and other-topic subscriptions.
-- **U3 — UUID in the order header.** From reading code only: the notification tap passes the order UUID, and `app/(main)/orders/[id]/index.tsx:140` shows `order?.order_code ?? code`. The header would show the raw UUID while loading, on error, and on "not found". Check during M6.
-- **U4 — Touch targets on wide screens.** From reading code only: `Button` has `sm:h-9`, which may override `h-12` at widths of 640 dp or more. This could shrink "Mark all as read" on a tablet.
-- **U5 — Skeleton label.** From reading code only: the reused `OrdersSkeleton` is labelled "Loading work orders" on this screen too.
-- **U6 — Manager actions for QA.** No `.ts`/`.tsx` file in this branch's `apps/web` mentions the create, update, cancel or set-technicians functions. M6, M7 and M9 need a web build that has them.
-
-### Manual steps (run after the rework)
-
-Current data: the technician has 13 notifications, 12 unread. Do M8 last, because it clears the unread state.
-
-- **M1.** Sign in as the technician. On Home, Calendar, Statistics and Profile the bell shows "9+". With TalkBack it reads "Notifications, 12 unread". After reading rows down to 9 unread, all four show "9". After M8, no badge, and the label is "Notifications".
-- **M2.** Tap the bell on each tab. A screen opens with a back arrow and the title "Notifications". Back returns to the same tab.
-- **M3.** One flat list, no day headings, newest first. With no new notifications, the top row is WO-00014 at "30 Nov, 10:22" and the bottom row is WO-00004 at "10 Nov, 13:06".
-- **M4.** Each row has a slate icon matching its type, a title, the whole body, and a 24-hour time. "Servis klima uređaja" shows its đ, and nothing is cut off, also at the largest system font size.
-- **M5.** Unread rows have a blue tint, blue dot and semibold title, and TalkBack says "Unread". The WO-00004 row is white with normal weight, no dot, and no "Unread".
-- **M6.** Tap an unread WO-00014 row. The order details open (watch the header for a UUID, U3). Go back: only that row is now read, it is still listed, and the bell count is down by 1.
-- **M7.** As the manager, create an order for the technician, then remove the technician from it. Pull to refresh. The row shows "Order no longer available" and no chevron. Tapping it marks it read and stays on the screen.
-- **M8.** Tap "Mark all as read". All tints and dots clear, the same rows remain, and the button and badge disappear. Reopening the screen shows no button.
-- **M9.** With the technician on the Notifications screen, edit their order as the manager: a row appears at the top within a few seconds. Repeat on each of the four tabs: the badge goes up each time without a refresh.
-- **M10.**
-  1. Cold start and open the screen: a skeleton shows before the list.
-  2. Pull down: the spinner shows, then goes.
-  3. Temporarily add `, nope` to `NOTIFICATION_COLUMNS` in `src/features/notifications/queries.ts`: "We couldn't load your notifications." and "Try again" show. Undo the edit and tap "Try again": the list returns.
-  4. Sign in as a technician with no notifications: a bell icon and "No notifications yet" show, and pull-to-refresh works.
-- **M11.** All text is English. With "Show layout bounds" on, the bell, back, "Mark all as read", rows and "Try again" are at least 48 dp.
-
-## Manual QA
-
-6. **Available order.**
-   1. Tap an unread WO-00014 row. The order details open. Note whether the header shows a long ID before "WO-00014" appears.
-   2. Go back. Only that row is now read, it is still listed, and the badge count is one lower (TalkBack on a tab bell).
-   3. Tap the unread WO-00010 "Work order cancelled" row. The order opens in its cancelled state.
-7. **Unavailable order.**
-   1. As the manager, create an order for the technician, then remove the technician from it.
-   2. Pull to refresh. That row shows "Order no longer available" and no chevron.
-   3. Tap it. It becomes read and the screen does not change.
-8. **Live updates.**
-   1. Stay on the Notifications screen. As the manager, edit the technician's order. A new row appears at the top within a few seconds, reading "Just now".
-   2. Wait 3 minutes without leaving. The row reads "3 min ago".
-   3. Repeat the edit with the technician on each of the four tabs. The badge goes up each time without a refresh. (Below 10 unread you can read the number; at 10 or more use TalkBack.)
-   4. Put the app in the background, edit again, and reopen it. The new notification is there.

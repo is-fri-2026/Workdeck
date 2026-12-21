@@ -10,7 +10,7 @@
 - No migrations, RPCs, or Edge Functions. Everything reads through existing RLS.
 - If something isn't in this spec or the PRD, stop and ask. Don't fill gaps yourself.
 - Styling comes from `docs/design.md` tokens. Components come from React Native Reusables.
-- Finish with the CLAUDE.md end-of-task report, including a manual QA checklist.
+- Finish with the CLAUDE.md end-of-task report.
 
 ## Context
 
@@ -31,21 +31,20 @@ Task 001 (login) is done. A signed-in technician lands on `app/(main)/home.tsx`,
 
 | # | Topic | Decision |
 |---|---|---|
-| 1 | Tab bar | 4 tabs: Home (dashboard), Calendar, Statistics, Profile. The last three are "Coming soon" stubs |
+| 1 | Tab bar | 4 tabs: Home (dashboard), Calendar, Statistics, Profile. The last three were "Coming soon" stubs here and are real tabs now (004, 005, 006). The bar shows icons only since 008 F34 |
 | 2 | Sign out | Moves to the Profile tab stub |
-| 3 | Order list | Today's orders (Europe/Ljubljana), Cancelled excluded, Completed kept, sorted by start time |
+| 3 | Order list | Today's orders (Europe/Ljubljana), Cancelled excluded, Completed kept, sorted by start time (since 008 F24: open orders first, then by priority, then by start time) |
 | 4 | Stat tiles | Today: **Assigned** = list count, **Completed** = status Completed, **Open** = Assigned − Completed |
-| 5 | Card image | Category icon tile in Design.md 2.4 category colors (no client logos in the data model) |
+| 5 | Card image | Category icon tile in Design.md 2.4 category colors (no client logos in the data model). Since 008 F1 the tile shows the client's initials, and the category icon sits next to the job title |
 | 6 | Badges | Status badge always. Priority badge only for Urgent/High |
 | 7 | Show route (reworked 2026-11-10) | Buttons are hidden until a card is tapped. Tapping a card expands it (one at a time) and shows **Show route** (Google Maps link, PRD 10 URL) and **Task details**. Tapping again collapses it |
 | 8 | Navigation (reworked 2026-11-10) | **Task details** opens the stub `orders/[id]` screen. A card tap only expands or collapses it. "View all" is hidden |
-| 9 | Bell | Red dot when I have unread notifications. Tap opens a stub Notifications screen |
+| 9 | Bell | Red dot when I have unread notifications. Tap opens a stub Notifications screen (a count badge and the real list since 007) |
 | 10 | Greeting | "Good morning / Good afternoon / Good evening, {first name}!" by Ljubljana hour (05–11 / 12–17 / otherwise) |
 | 11 | Refresh | Pull-to-refresh, plus refetch on app foreground (existing) and Home tab focus |
 | 12 | My Pending confirmation | Order is listed with an extra "Needs your response" tag (Waiting colors). Expands like any other card |
-| 13 | Shared files | Mobile `time.ts` / `labels.ts` only. Web copies are a follow-up for the web side |
+| 13 | Shared files | Mobile `time.ts` / `labels.ts` only. Web copies are a follow-up for the web side (the web has its own `time.ts` and `labels.ts`, written separately and not synced with mobile's) |
 | 14 | Dependencies | Install date libs, FormatJS polyfills, RN Reusables components. Lockfile change OK |
-| 15 | Test data | Insert test orders for **Marko Novak** (Mercator) via Supabase MCP. Keep them for QA. Give cleanup SQL in the report |
 
 **Start route target rule: removed (2026-11-10).** `pickRouteOrder` and its unit test are deleted. Every card can expand, so no eligibility rule applies.
 
@@ -55,15 +54,15 @@ Task 001 (login) is done. A signed-in technician lands on `app/(main)/home.tsx`,
 
 - `(main)` restructured into a Stack holding a `(tabs)` group plus stub screens `orders/[id]` and `notifications`.
 - Home dashboard:
-  - **Header** on Deep navy `#0F172A`, extending under a light status bar. It holds the existing `Logo` and the "Workdeck" wordmark, the bell (unread dot), and an initials avatar (Design 6.2: initials on neutral slate, no photos). Tapping the avatar opens the Profile tab.
+  - **Header** on Deep navy `#0F172A`, extending under a light status bar. It holds the existing `Logo` and the "Workdeck" wordmark, the bell (unread dot), and an initials avatar (Design 6.2: initials on neutral slate, no photos). Tapping the avatar opens the Profile tab. (The avatar was removed in Rework 3.)
   - Greeting with first name, plus today's long date ("Monday, 10 November 2026").
-  - **3 stat tiles** on the navy header: bold tabular values, muted labels ("Assigned", "Completed", "Open").
-  - **"Assigned work orders (N)"** section with order cards. Each card shows the category tile, client name, address (1 line), status badge, an Urgent/High priority badge, the "Needs your response" tag, a wrench icon with job title, the description (1 line, when present), a chevron, a calendar icon with the time range "08:30 – 10:30", and, only while the card is expanded, two buttons side by side: **Show route** (primary, navigation icon) and **Task details** (outline).
+  - **3 stat tiles** on the navy header: bold tabular values, muted labels ("Assigned", "Completed", "Open"). Since 008 F19, Assigned is a blue tile and Completed a green tile with white labels.
+  - **"Assigned work orders (N)"** section with order cards. The heading reads "Today's work orders (N)" since 008 F2. Each card shows the category tile, client name, address (1 line), status badge, an Urgent/High priority badge, the "Needs your response" tag, a wrench icon with job title, the description (1 line, when present), a chevron, a calendar icon with the time range "08:30 – 10:30", and, only while the card is expanded, two buttons side by side: **Show route** (primary, navigation icon) and **Task details** (outline).
   - Loading skeletons, an empty state ("No work orders today"), and an error state with "Try again".
-- Profile tab stub showing the initials avatar, full name, and **Sign out** (same behavior as the current placeholder).
-- Calendar and Statistics tab stubs ("Coming soon").
-- `orders/[id]` stub showing the order code (passed as a route param) and "Order details are coming soon", with a back button.
-- `notifications` stub showing "Notifications are coming soon", with a back button.
+- Profile tab stub showing the initials avatar, full name, and **Sign out** (same behavior as the current placeholder). Replaced by 006.
+- Calendar and Statistics tab stubs ("Coming soon"). Replaced by 004 and 005.
+- `orders/[id]` stub showing the order code (passed as a route param) and "Order details are coming soon", with a back button. Replaced by 003.
+- `notifications` stub showing "Notifications are coming soon", with a back button. Replaced by 007.
 - Prerequisites: `time.ts`, `labels.ts`, Hermes Intl polyfills, and semantic color tokens.
 
 ## Excluded
@@ -74,26 +73,26 @@ Task 001 (login) is done. A signed-in technician lands on `app/(main)/home.tsx`,
 - The notification list and mark-as-read (TEC-16), push, and Realtime subscriptions.
 - Calendar/Statistics/Profile features (TEC-4/13/14).
 - Client logos.
-- A tag for my "Decline requested" state. Such orders show the status badge only, and no Start route.
+- A tag for my "Decline requested" state. Such orders show the status badge only.
 - Dark mode.
 - Web copies of shared files.
 - Any migration or RPC.
 
 ## Acceptance criteria
 
-1. After sign-in (and the 001 password change, if needed), the app opens on the Home tab. The tab bar shows Home, Calendar, Statistics, and Profile. Home is active in Brand blue `#2563EB`.
+1. After sign-in (and the 001 password change, if needed), the app opens on the Home tab. The tab bar shows Home, Calendar, Statistics, and Profile (icons only since 008 F34; each tab keeps its name as its accessibility label). Home is active in Brand blue `#2563EB`.
 2. The greeting uses the first word of `full_name` and the correct time-of-day phrase for Europe/Ljubljana. The date reads like "Monday, 10 November 2026".
-3. The list shows only orders assigned to me whose `scheduled_start` falls in today's Ljubljana day `[00:00, next 00:00)`, excluding Cancelled, sorted ascending. Other technicians' orders and other days' orders never appear (AC-2).
+3. The list shows only orders assigned to me whose `scheduled_start` falls in today's Ljubljana day `[00:00, next 00:00)`, excluding Cancelled, sorted ascending (Home orders open orders first and by priority since 008 F24). Other technicians' orders and other days' orders never appear (AC-2).
 4. The tiles show Assigned = N (same as the section title), Completed = count with status Completed, and Open = N − Completed. With the test data: **4 / 1 / 3**.
 5. Each card shows a status badge using the Design 2.2 colors and English label. Urgent/High orders also show a priority badge with its icon (Design 2.3). Normal/Low show none.
 6. An order where my confirmation is `pending` shows "Needs your response" (Waiting colors, text label).
 7. No card shows buttons until it is tapped. Tapping a card expands it and shows **Show route** and **Task details**. Only one card is expanded at a time, and tapping the card again collapses it. **Show route** opens `https://www.google.com/maps/dir/?api=1&destination=<encodeURIComponent(address)>&travelmode=driving` (no `dir_action`).
 8. Times use 24-hour format with tabular numerals ("08:30 – 10:30"). Addresses with č, ć, š, ž, đ render correctly in Inter.
 9. **Task details** opens the `orders/[id]` stub showing that order's code. Back returns to Home.
-10. The bell shows a red dot only when an unread notification exists, and its accessibility label says so. Tapping it opens the Notifications stub.
+10. The bell shows a red dot only when an unread notification exists, and its accessibility label says so. Tapping it opens the Notifications stub (a count badge and the real list since 007).
 11. Pull-to-refresh refetches the orders and the unread state. Returning to the app or to the Home tab refetches.
 12. With no orders today: tiles show 0/0/0 and an empty state appears. On a load failure: an error message and "Try again" appear. Offline still shows the existing full-screen message (AC-15).
-13. Profile tab → Sign out returns to Sign-in.
+13. Profile tab → Sign out returns to Sign-in (after a confirmation dialog since 006).
 14. All text is English, and all colors come from the Design.md tokens (AC-19). `pnpm typecheck` and `pnpm lint` pass clean.
 
 ## Architecture and design decisions
@@ -110,6 +109,8 @@ app/(main)/(tabs)/profile.tsx     stub + Sign out
 app/(main)/orders/[id].tsx        stub. URL /orders/:id matches Tech.md 8.1, and it stays behind the existing (main) session guard
 app/(main)/notifications.tsx      stub
 ```
+
+Since then, `calendar.tsx`, `statistics.tsx` and `profile.tsx` are real screens (004–006), `orders/[id].tsx` became `orders/[id]/index.tsx` plus `orders/[id]/signature.tsx` (003), and `notifications.tsx` is the real list (007).
 
 **Data** (TanStack Query, Tech.md 8.3, RLS only):
 
@@ -130,11 +131,11 @@ app/(main)/notifications.tsx      stub
   - `order-badges.tsx`: `StatusBadge`, `PriorityBadge`, `NeedsResponseBadge` on the RN Reusables Badge. Every badge carries a text label (Design 1, 5.2, 5.7).
   - `category-icon.tsx`: tile with a lucide icon. Service = Wrench, Installation = Drill, Breakdown = TriangleAlert, Inspection = Gauge, Administration = FileText. It has an accessibility label.
   - `google-maps.ts`: `googleMapsDirectionsUrl(address)`.
-  - `queries.ts`: `useTodayOrders()` and `useUnreadNotifications()`.
+  - `queries.ts`: `useTodayOrders()` and `useUnreadNotifications()` (the unread hook moved to `src/features/notifications/queries.ts` in 007).
 - `src/features/dashboard/`:
-  - `dashboard-logic.ts` (pure): `greetingFor(date)`, `firstName(fullName)`, `summarize(orders)`, and `pickRouteOrder(orders)`.
-  - `dashboard-header.tsx`: navy header, bell, avatar, greeting, and tiles.
-  - `order-card.tsx`: card with an optional Start route button.
+  - `dashboard-logic.ts` (pure): `greetingFor(date)`, `firstName(fullName)`, and `summarize(orders)`. `pickRouteOrder(orders)` was planned and removed on 2026-11-10, as the "Start route target rule" note says.
+  - `dashboard-header.tsx`: navy header, bell, greeting, and tiles (the avatar was removed in Rework 3).
+  - `order-card.tsx`: card that expands to **Show route** and **Task details**.
   - `dashboard-states.tsx`: skeleton, empty, and error states.
 - `src/lib/errors.ts`: add `ordersLoadFailed: "We couldn't load your work orders."`.
 
@@ -144,7 +145,7 @@ app/(main)/notifications.tsx      stub
 - Cards: Surface `#FFFFFF`, `1px #E2E8F0` border, 10–12 px radius, and the resting shadow `0 1px 3px rgba(15,23,42,0.05)`.
 - Type: Inter, which the expo-font plugin already loads. Page heading 24/700, section heading 18/600, body 14, metadata 12. Tabular numerals for counts and times.
 - Icons: lucide, 14–16 px for metadata and 20–24 px for tab bar and header icons. Neutral icons are slate.
-- Touch targets: 48 dp or more for the bell, avatar, cards, and the Start route button.
+- Touch targets: 48 dp or more for the bell, cards, and the Show route button.
 - Status bar: light while Home is focused, and dark elsewhere (existing default).
 
 ## Prerequisites
@@ -174,12 +175,12 @@ All rows are in **Mercator** (`company_id 4a50b55f-bb0d-4787-8524-3c9b66021aab`)
 | Marko Novak (technician under test) | `dac2205c-96be-4324-b992-bbaf4b590cbd` |
 | Tomaž Horvat (second technician) | `d1792a1c-c559-4cba-8a57-1aadaa247642` |
 
-`companies.next_order_number` is currently 1. Use order numbers 1–7, then set it to 8. Client names and addresses are fictitious and include diacritics.
+`companies.next_order_number` was 1 when the data was inserted (2026-11-10). Order numbers 1–7 were used, then it was set to 8. (On 2026-12-18 it is 29, because later work created more orders.) Client names and addresses are fictitious and include diacritics.
 
 | Code | Time | Status | Priority / Category | Assigned (state) | Expected for Marko |
 |---|---|---|---|---|---|
 | WO-00001 | 07:00–08:00 | Completed | Low / Installation | Marko (accepted, finished) | Listed, counts as Completed |
-| WO-00002 | 08:30–10:30 | Scheduled | Urgent / Breakdown | Marko (accepted, not started) | Listed, Urgent badge, **Start route** |
+| WO-00002 | 08:30–10:30 | Scheduled | Urgent / Breakdown | Marko (accepted, not started) | Listed, Urgent badge, **Show route** when expanded |
 | WO-00003 | 11:00–13:00 | In progress | Normal / Inspection | Marko (accepted, not started) + Tomaž (accepted, working) | Listed, In progress badge |
 | WO-00004 | 14:00–16:00 | Waiting | High / Service | Marko (pending) | Listed, High badge, "Needs your response" |
 | WO-00005 | 16:30–17:30 | Cancelled | Normal / Service | Marko (accepted) | Hidden |
@@ -203,24 +204,21 @@ Known trigger side effects:
 
 Cleanup SQL for the report: delete Mercator orders 1–7 (this cascades to `order_technicians` and `notifications`) and reset `next_order_number` to 1.
 
-Marko's account still has `must_change_password = true`, so the first QA sign-in goes through the 001 password-change screen.
-
 ## Verification (CLAUDE.md)
 
 1. **Static checks:** `pnpm typecheck` and `pnpm lint` from the repo root. Paste the real output.
 2. **Live evidence:** through the Supabase MCP, inside `begin; set local role authenticated; select set_config('request.jwt.claims', '{"sub":"dac2205c-96be-4324-b992-bbaf4b590cbd","role":"authenticated"}', true); … rollback;`. Run the SQL equivalent of the dashboard order query and the unread count, and paste the rows. Expected: 4 orders (WO-00001..00004) and unread = 1. Also paste the raw inserted test rows. There is no API route or server action, so no `scripts/verify.ts`.
 3. **Unit tests** (≤4, run with `pnpm vitest run <file>` from `apps/mobile`):
    - `src/lib/time.test.ts`: `dayRange` on the spring-forward day (2026-03-29, 23 h) and the fall-back day (2026-10-25, 25 h).
-   - `src/features/dashboard/dashboard-logic.test.ts`: `greetingFor` boundaries (04:59/05:00/11:59/12:00/17:59/18:00 Ljubljana), and `pickRouteOrder` (skips pending, finished, working, and completed orders, and picks the earliest eligible one).
-4. **Manual QA** on the device, signed in as Marko. The report's checklist covers AC 1–14, including diacritics, the Google Maps hand-off, and the open checks from Tech.md 15.2 that this first date screen resolves (Hermes polyfills, Inter Latin Extended).
+   - `src/features/dashboard/dashboard-logic.test.ts`: `greetingFor` boundaries (04:59/05:00/11:59/12:00/17:59/18:00 Ljubljana). A `pickRouteOrder` test was planned and dropped with the function on 2026-11-10.
 
 ## Anticipated known limitations
 
 - The "today" range, greeting, and date are computed at render time. If the app sits open across midnight or a greeting boundary, they update on the next refetch or re-render, not exactly on the minute.
-- Web copies of `time.ts`, `labels.ts`, and the status/priority/category tokens (Tech.md 5.3) are not created. That is a follow-up for the web side.
-- Vitest is a devDependency of `apps/mobile` rather than the root (Tech.md 5.2 says root), to respect the /mobile-only rule.
-- No Realtime or push, so a newly assigned order appears only on refresh or focus.
-- Test rows bypass the RPC layer, which doesn't exist yet. They respect every table constraint, but `refresh_order_status` did not produce them.
+- Web copies of `time.ts`, `labels.ts`, and the status/priority/category tokens (Tech.md 5.3) are not created by this task. That is a follow-up for the web side. The web has its own `time.ts` and `labels.ts`, written separately.
+- Vitest was added as a devDependency of `apps/mobile` rather than the root (Tech.md 5.2 says root), to respect the /mobile-only rule. It is now in the root `devDependencies` as well.
+- No push. Realtime was out of scope here, so a newly assigned order appeared only on refresh or focus. Since 007, a Realtime notification event also refreshes the order list.
+- Test rows bypass the RPC layer, which didn't exist yet (the technician RPCs came with 003). They respect every table constraint, but `refresh_order_status` did not produce them.
 
 ## Rework log (2026-11-10)
 
@@ -236,23 +234,12 @@ Marko's account still has `must_change_password = true`, so the first QA sign-in
 - Supabase MCP, as Amilko under RLS (`set local role authenticated`, JWT sub = Amilko): the dashboard query returned WO-00001 (07:00 completed/low), WO-00002 (08:30 scheduled/urgent), WO-00003 (11:00 in_progress/normal), WO-00004 (14:00 waiting/high, confirmation pending). `unread = 1`. Visible work orders in total: 6 (WO-00006 is hidden).
 - Cleanup SQL: `delete from work_orders where company_id = '4a50b55f-bb0d-4787-8524-3c9b66021aab' and order_number between 1 and 7; update companies set next_order_number = 1 where id = '4a50b55f-bb0d-4787-8524-3c9b66021aab';`
 
-## Manual QA (done)
-
 ## Known limitations
 
-- **Show route** appears on every expanded card, including Completed and Waiting (pending) orders. The request said buttons appear when a task is clicked and did not say to limit them. Tell me if pending or completed orders should hide it.
-- The adaptive icon foreground and the splash logo are scaled to fit the Android safe zone and have not been seen on a device.
-- Web copies of `time.ts`, `labels.ts`, and the tokens are still a follow-up (Tech.md 5.3).
-- No Realtime or push, so a new order appears only on refresh or focus.
-- Test rows bypass the RPC layer, which does not exist yet.
-
-## Not verified
-
-- Everything in the Manual QA list: no device or emulator was run.
-- Hermes Intl polyfills for `@date-fns/tz` on a real device.
-- `fontFamily: 'Inter'` on the tab labels resolving to the loaded font.
-- That the native rebuild picks up the new icon and splash images.
-- The new logo's contrast on the navy header (the left stroke is a darker blue).
+- **Show route** appears on every expanded card except Completed ones, including Waiting (pending) orders (Rework 3 hides it on Completed). The request said buttons appear when a task is clicked and did not say to limit them. Tell me if pending orders should hide it.
+- Web copies of `time.ts`, `labels.ts`, and the tokens are still a follow-up (Tech.md 5.3). The web has its own `time.ts` and `labels.ts`, not synced with mobile's.
+- No push. A new order appears on refresh or focus, or when a Realtime notification event arrives (007).
+- Test rows bypass the RPC layer, which did not exist yet. The technician RPCs exist now (003).
 
 ## Rework 3 (2026-11-10)
 

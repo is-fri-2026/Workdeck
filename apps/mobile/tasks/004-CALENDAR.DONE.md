@@ -4,9 +4,9 @@
 
 ## Context
 
-PRD **TEC-4**: a technician views their own orders in a weekly calendar. The Calendar tab currently shows a "Coming soon" placeholder (`apps/mobile/app/(main)/(tabs)/calendar.tsx`).
+PRD **TEC-4**: a technician views their own orders in a weekly calendar. Before this task, the Calendar tab showed a "Coming soon" placeholder (`apps/mobile/app/(main)/(tabs)/calendar.tsx`).
 
-Here is the user journey. The technician signs in (001) and lands on Home (002). They open the Calendar tab and see the current week (Mon–Sun) with today selected and that day's orders as a timeline. The month button at the top right opens a picker where they choose a month and then a day in it. The layout comes from the prototype screenshot, which is in Slovenian. All text is in English, styling uses the `docs/Design.md` tokens, and components come from React Native Reusables.
+Here is the user journey. The technician signs in (001) and lands on Home (002). They open the Calendar tab and see the current week (Mon–Sun) with today selected and that day's orders as a timeline. The month button opens a picker where they choose a month and then a day in it. It was at the top right here, and 008 F28 moved it under the "Calendar" title. The layout comes from the prototype screenshot, which is in Slovenian. All text is in English, styling uses the `docs/Design.md` tokens, and components come from React Native Reusables.
 
 Sources: PRD TEC-4 and A-17 (`Europe/Ljubljana`, weeks start Monday). Tech.md §8.3 (TanStack Query), §8.4 (a custom Mon–Sun weekly view built from RNR and date-fns, T-6) and §11 (time helpers). Design.md §2, §3, §5.2, §6.1 and §8.
 
@@ -35,10 +35,10 @@ Sources: PRD TEC-4 and A-17 (`Europe/Ljubljana`, weeks start Monday). Tech.md §
 - The Calendar tab screen, replacing the placeholder.
 - **Navy header:**
   - A brand bar with the logo, "Workdeck" and the bell, which opens `/notifications` and shows the unread dot.
-  - A title row with "Calendar" and a month button, e.g. `November 2026 ▾`, showing the month and year of the selected day.
+  - A title row with "Calendar" and a month button, e.g. `November 2026 ▾`, showing the month and year of the selected day. Since 008 F28, the month button sits under the "Calendar" title, and the title line carries an (i) button that opens the status legend (F5).
   - A week strip of Mon…Sun chips, each with the short weekday (`Mon`), the day number and a dot. The selected chip has a brand-blue fill with white text, and today (when not selected) has an outline. Tapping a chip selects that day.
 - **Day timeline** for the selected day, sorted by `scheduled_start`. Each row has a left column with the start time (bold) and end time (muted), a rail with a dot, and the card. All times are 24-hour with tabular numerals.
-- **Order card** following decisions 6–8. Show route is hidden on Completed orders, as on Home. Changing the day collapses any expanded card.
+- **Order card** following decisions 6–8. Show route is hidden on Completed orders, as on Home. Changing the day collapses any expanded card. An Urgent order that is not Completed has a red card since 008 F20.
 - **Month picker dialog:**
   - **Step 1:** a `‹ 2026 ›` header whose arrows are disabled at the range bounds, and a 3×4 grid of months with the selected day's month highlighted and the current month marked.
   - **Step 2:** a "‹ Months" back control, the `November 2026` title, a Mo–Su header row and a Monday-first day grid with dots, the selected day highlighted and today marked.
@@ -84,8 +84,8 @@ Sources: PRD TEC-4 and A-17 (`Europe/Ljubljana`, weeks start Monday). Tech.md §
 - **Picker dots query.** Selects `scheduled_start` only, over `monthRange()` with the same filters. The key is `['calendar-orders', userId, 'month', 'yyyy-MM']`, and it is enabled only while step 2 is visible.
 - **Invalidation.** The shared `invalidate` helper in `src/features/order-details/mutations.ts` also invalidates `['calendar-orders']`, so accepting or starting an order refreshes the calendar.
 - **State.** `selectedDay` is a `'yyyy-MM-dd'` Ljubljana day key held in the tab screen's `useState`. Bottom tabs keep the screen mounted, which gives decision 15. String day keys avoid device time zone bugs.
-- **Time helpers (`src/lib/time.ts`).** Add `weekRange`, `monthRange` and `formatMonthYear`; Tech.md §11 places the day, week and month ranges there. The web app has no `time.ts` yet, so there is nothing to sync now.
-- **Pure calendar logic (`src/features/calendar/calendar-logic.ts`).** Contains `dayKeyToDate`, `weekDayKeys`, `monthGrid`, `groupByDay`, `pickerYears` and short weekday and day labels. It uses relative imports, like `dashboard-logic.ts`, so Vitest runs it without a config.
+- **Time helpers (`src/lib/time.ts`).** Add `weekRange`, `monthRange` and `formatMonthYear`; Tech.md §11 places the day, week and month ranges there. Nothing was synced: the web app has its own `time.ts` (with `weekRange` and `monthRange`, but no `formatMonthYear`).
+- **Pure calendar logic (`src/features/calendar/calendar-logic.ts`).** Contains `dayKeyToDate`, `weekDayKeys`, `monthGrid`, `groupByDay`, `pickerYearBounds` and short weekday and day labels. It uses relative imports, like `dashboard-logic.ts`, so Vitest runs it without a config.
 - **Reuse, not new components:**
   - RNR: `Card`, `Badge`, `Button`, `Dialog`, `Icon`, `Text`, `Skeleton`.
   - Order components: `StatusBadge`, `PriorityBadge` and `NeedsResponseBadge` (`src/features/orders/order-badges.tsx`).
@@ -103,7 +103,7 @@ Sources: PRD TEC-4 and A-17 (`Europe/Ljubljana`, weeks start Monday). Tech.md §
   - Timeline rail: Border strong (`#CBD5E1`), with a brand-blue dot as in the prototype.
   - Icons: Lucide at 14–16 px for metadata (`Clock`, `Building2`, `MapPin`) and `ChevronRight`/`ChevronDown`.
 - **Touch and accessibility:**
-  - Strip chips, the month button, month cells and the arrows are at least 48 dp.
+  - Strip chips, month cells and the arrows are at least 48 dp. The month button is 32 dp high with a 48 dp tap area (`hitSlop`, 008 F28).
   - Chip labels read like "Wednesday, 11 November, 3 work orders" and carry the `selected` state.
   - The month button reads "Choose month and day. Showing November 2026".
   - The year arrows read "Previous year" and "Next year" and carry the `disabled` state.
@@ -111,7 +111,7 @@ Sources: PRD TEC-4 and A-17 (`Europe/Ljubljana`, weeks start Monday). Tech.md §
 ## Files
 
 New:
-- `apps/mobile/tasks/004-CALENDAR.TODO.md` (this spec)
+- `apps/mobile/tasks/004-CALENDAR.TODO.md` (this spec, now `004-CALENDAR.DONE.md`)
 - `apps/mobile/src/features/calendar/calendar-logic.ts`, `calendar-logic.test.ts`
 - `apps/mobile/src/features/calendar/queries.ts`
 - `apps/mobile/src/features/calendar/calendar-header.tsx`, `week-strip.tsx`, `day-timeline.tsx`, `calendar-order-card.tsx`, `month-picker-dialog.tsx`
@@ -127,10 +127,10 @@ Modified:
 
 ## Implementation steps
 
-0. Save this spec to `apps/mobile/tasks/004-CALENDAR.TODO.md`.
+0. Save this spec to `apps/mobile/tasks/004-CALENDAR.TODO.md` (it is `004-CALENDAR.DONE.md` now).
 1. **`time.ts`:** add `weekRange`, `monthRange` and `formatMonthYear`. Add **1 test**: the DST weeks are 167 h (week of 2026-03-29) and 169 h (week of 2026-10-25), and a Sunday input maps to the previous Monday.
 2. **`calendar-logic.ts`:** add the pure helpers. Add **3 tests**: `weekDayKeys` across a month boundary; `monthGrid(2026, Nov)` has 6 leading blanks and 6 rows; `groupByDay` puts `2026-11-10T23:30Z` on `2026-11-11` (the Ljubljana midnight boundary).
-3. **Queries:** export `ORDER_COLUMNS`, then add `useWeekOrders(weekStartKey)`, `useMonthOrderDays(monthKey, enabled)` and the `CalendarOrder` type.
+3. **Queries:** export `ORDER_COLUMNS`, then add `useWeekOrders(weekStartKey)`, `useMonthOrderDays(year, monthIndex, enabled)` and the `CalendarOrder` type.
 4. **`mutations.ts`:** invalidate `['calendar-orders']`.
 5. **Refactors:** add `brand-bar.tsx` and `order-card-actions.tsx`, wire them into `DashboardHeader` and `OrderCard`, and add the `message` prop to `OrdersEmpty`.
 6. **Calendar components:** header, week strip, day timeline, order card and month picker dialog.
@@ -142,20 +142,8 @@ Modified:
 
 ## Prerequisites
 
-- **P1. Prior tasks are in the code:** 001 (sign-in), 002 (Home) and 003 (order details at `/orders/[id]`). 003 is in QA, and "Task details" depends on it.
-- **P2. Test data for QA.** A read-only check on 2026-11-11 found:
-  - Amilko Tabakovic (`amil.tabak@gmail.com`): 8 orders, all on 10–12 Nov 2026, one of them cancelled.
-  - Tomaž Horvat: 2 orders on 10 Nov.
-
-  Navigation QA needs these orders for the QA technician:
-  - one in another week of November 2026
-  - one in December 2026
-  - one on a Sunday
-  - one starting between 00:00 and 01:00 Ljubljana time
-  - at least one Urgent or High order, and one still awaiting my confirmation
-
-  This task makes no database writes. You add these orders, or you explicitly approve me inserting them through the Supabase MCP.
-- **P3.** The development build is installed on the phone. There are no new native packages, so a JS reload is enough.
+- **P1. Prior tasks are in the code:** 001 (sign-in), 002 (Home) and 003 (order details at `/orders/[id]`). "Task details" depends on 003.
+- **P3.** There are no new native packages, so a JS reload is enough.
 
 ## Verification
 
@@ -163,12 +151,12 @@ Modified:
 2. **Unit tests:** `pnpm vitest run src/lib/time.test.ts src/features/calendar/calendar-logic.test.ts`, run from `apps/mobile`. That is 4 new tests.
 3. **Live evidence:**
    - The task has no DB writes, API route or server action, so there is no `scripts/verify.ts`, which would also sit outside `/mobile`.
-   - Instead, I run a SELECT through the Supabase MCP that mirrors the week query for the QA technician's current week (Ljubljana), and paste the rows as the expected list for the on-camera QA.
+   - Instead, I run a SELECT through the Supabase MCP that mirrors the week query for a technician's current week (Ljubljana), and paste the rows.
    - The MCP runs as `postgres`, so this doesn't exercise RLS. The calendar uses the same RLS path as Home.
 
 ## Known limitations (expected)
 
 - On 360 dp phones, the picker's day cells fill the dialog width at about 44 dp, slightly under the 48 dp target.
 - The selected day resets to today after the app restarts.
-- There is no realtime. A manager's changes show on focus, pull-to-refresh or remount.
+- There is no Realtime subscription on orders. A manager's change shows on focus, pull-to-refresh or remount, or as soon as it sends the technician a notification: the notifications Realtime hook from 007 invalidates `['calendar-orders']`.
 - The strip dots are hidden while a newly picked week is loading.

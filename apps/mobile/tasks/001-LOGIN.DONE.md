@@ -1,8 +1,8 @@
-[STATUS: QA]
+[STATUS: DONE]
 
 # 001 — Login (technician sign-in)
 
-**Journey:** Technician opens the app → signs in → lands on the main screen. The main screen is a later task, so this task ends on a placeholder.
+**Journey:** Technician opens the app → signs in → lands on the main screen. The main screen was a later task, so this task ended on a placeholder. Task 002 replaced it with the Home tab, and Sign out moved to the Profile tab.
 
 **Sources:** PRD §4, §5, TEC-15, AC-2, AC-3, AC-15, AC-19 · Tech.md §2.3, §5.3, §8.1–8.3 · DB.md §1.3, §4.4, §9 · Design.md §2.1, §3, §4.1, §5.1, §5.3, §5.8, §7, §8
 **Reference picture:** `C:\Users\amilt\Pictures\Screenshots\Screenshot 2026-11-09 150902.png` (Slovenian mock-up; layout reference only)
@@ -17,11 +17,10 @@
 | D-3 | Remember me | Removed. The session is always persisted (Tech.md §8.2) |
 | D-4 | Forgot password | Opens an explanation dialog: the manager resets passwords (PRD §5) |
 | D-5 | Temporary password | The change-password screen is part of this task (PRD §5, AC-3) |
-| D-6 | Logo and imagery | Logo mark (traced SVG, `assets/images/logo.svg` + `src/components/logo.tsx`) beside the "Workdeck" wordmark, used on all screens, the app icon and the splash. No mountain illustration. Changed 2026-11-10 (was: wordmark text only) |
-| D-7 | After sign-in | Placeholder screen with the full name and Sign out |
+| D-6 | Logo and imagery | Logo mark (`assets/images/logo.png` + `src/components/logo.tsx`; first a traced SVG, replaced by the supplied PNG in 002) beside the "Workdeck" wordmark, used on all screens, the app icon and the splash. No mountain illustration. Changed 2026-11-10 (was: wordmark text only) |
+| D-7 | After sign-in | Placeholder screen with the full name and Sign out (replaced by the Home tab in 002) |
 | D-8 | Offline | Full-screen offline message in this task (TEC-15, AC-15) |
 | D-9 | UI setup | NativeWind, RNR, tokens, and Inter are Phase 1 of this task |
-| D-10 | Test technician | Technician QA waits for the web manager task (P-1). Manager checks run now |
 
 ## 1. Included behavior
 
@@ -112,10 +111,10 @@ Error messages live in `src/lib/errors.ts` (Tech.md §5.3):
 
 ## 5. Architecture and design decisions
 
-- **Routing (Tech.md §8.1):** Expo Router `Stack.Protected` groups in `app/_layout.tsx`: `(auth)/sign-in`, a root-level `change-password` (it needs a session, so it is not in `(auth)`), and `(main)/index`. The gate state comes from a pure function `resolveGate(session, profile)` in `src/features/auth/gate.ts`. Role and deactivation checks run **before** the temporary-password check, so a manager never sees the mobile change-password screen.
+- **Routing (Tech.md §8.1):** Expo Router `Stack.Protected` groups in `app/_layout.tsx`: `(auth)/sign-in`, a root-level `change-password` (it needs a session, so it is not in `(auth)`), and `(main)` (a placeholder `index` in this task, replaced by the tabs in 002). The gate state comes from a pure function `resolveGate(hasSession, profile)` in `src/features/auth/gate.ts`. Role and deactivation checks run **before** the temporary-password check, so a manager never sees the mobile change-password screen.
 - **Permissions come from `profiles`, not JWT claims** (DB.md §1.3). Profile select: `id, role, full_name, must_change_password, deactivated_at`.
 - **Auth state:** `src/features/auth/auth-provider.tsx` restores the session with `getSession()` (local, no network), subscribes to `onAuthStateChange` (no awaited Supabase calls inside the callback), reads the profile with TanStack Query, and exposes `signOut(reason?)`, which clears the query cache.
-- **Password change uses the deployed `change-password` Edge Function** through `supabase.functions.invoke`. Request: `POST {password}`, 8–72 characters. It works only while `must_change_password` is true, needs no current password, keeps the current session, and returns stable `{code}` errors. DB.md §9 still describes `updateUser({password, current_password})`. That doc mismatch is noted, not fixed (outside /mobile).
+- **Password change uses the deployed `change-password` Edge Function** through `supabase.functions.invoke`. Request: `POST {password}`, 8–72 characters. It works only while `must_change_password` is true, needs no current password, keeps the current session, and returns stable `{code}` errors. DB.md §9 now describes this function (`change-password`, the first sign-in). The mismatch noted when this task was written is resolved.
 - **Server state (Tech.md §8.3):** a TanStack Query `QueryClient` with `onlineManager` wired to NetInfo and `focusManager` wired to AppState, in `src/lib/query-client.ts`.
 - **Offline detection:** `isConnected === false || isInternetReachable === false` from `useNetInfo()`. The overlay renders above the Stack in the root layout.
 - **Forms:** React Hook Form with Zod schemas in `src/features/auth/schemas.ts`. `@hookform/resolvers` is **not** in Tech.md, so a ~10-line local resolver goes in `src/lib/forms.ts`.
@@ -127,10 +126,8 @@ Error messages live in `src/lib/errors.ts` (Tech.md §5.3):
 
 | # | Item | Owner | Blocks |
 | --- | --- | --- | --- |
-| P-1 | Technician accounts: the web manager task extends `create-account` / `account_assert_can_create` / `account_create_profile` to the technician role. Needed: one fresh technician (temporary password) and the full name of each. | Esad (web) | Criteria 8–11 live evidence and QA |
-| P-2 | Credentials for QA: one active manager and the deactivated manager (the DB on 2026-11-09 has 4 managers, 1 deactivated). | Amil | Criteria 6–7 |
-| P-3 | Root dev tools `tsx` and `vitest` (Tech.md §5.2) are **not installed**. Installing them changes the root `package.json`, which is outside /mobile, so run `pnpm add -Dw tsx@4 vitest@5`. | Amil | Unit tests and the verify script |
-| P-4 | Android dev build environment (already used for `npx expo run:android`). | — | All manual QA |
+| P-1 | Technician accounts: the web manager task extended `create-account` / `account_assert_can_create` / `account_create_profile` to the technician role (migrations `manager_technicians_part1` to `part4`, applied). Technician accounts now exist. | Esad (web) | Criteria 8–11 live evidence |
+| P-3 | Root dev tools `tsx` and `vitest` (Tech.md §5.2). Installing them changes the root `package.json`, which is outside /mobile. Both are now in the root `devDependencies`. | Amil | Unit tests and the verify script |
 
 ## 7. Implementation steps
 
@@ -153,9 +150,9 @@ Error messages live in `src/lib/errors.ts` (Tech.md §5.3):
 **Phase 3 — Screens**
 
 11. `app/_layout.tsx`: `import '../global.css'`; `SplashScreen.preventAutoHideAsync()`, hidden once the session is restored; `QueryClientProvider` → `AuthProvider` → `Stack` (`headerShown: false`) with three `Stack.Protected` groups; a loading view while the profile loads; the profile-failure view with "Try again"; `OfflineScreen` overlay; `PortalHost`.
-12. `app/(auth)/_layout.tsx` and `app/(auth)/sign-in.tsx`: SafeArea + KeyboardAvoidingView + ScrollView (`keyboardShouldPersistTaps="handled"`); `icon-input.tsx`; `forgot-password-dialog.tsx` (RNR AlertDialog); the gate's sign-out reason shown in the form-level `Alert`; autofill hints (`autoComplete="email"` / `"current-password"`, `keyboardType="email-address"`, `autoCapitalize="none"`).
+12. `app/(auth)/_layout.tsx` and `app/(auth)/sign-in.tsx`: SafeArea + keyboard-aware scroll through `AuthScaffold` (`KeyboardAwareScroll`, `keyboardShouldPersistTaps="handled"`; 008 F32 replaced the first version, which used `KeyboardAvoidingView` + `ScrollView`); `icon-input.tsx`; `forgot-password-dialog.tsx` (RNR AlertDialog); the gate's sign-out reason shown in the form-level `Alert`; autofill hints (`autoComplete="email"` / `"current-password"`, `keyboardType="email-address"`, `autoCapitalize="none"`).
 13. `app/change-password.tsx`: same visual language as Sign-in (no picture exists for it); `autoComplete="new-password"`; on success, invalidate the profile query.
-14. `app/(main)/_layout.tsx` and `app/(main)/index.tsx`: the placeholder with Sign out.
+14. `app/(main)/_layout.tsx` and `app/(main)/index.tsx`: the placeholder with Sign out (the placeholder was replaced by `app/(main)/(tabs)/home.tsx` in 002).
 15. `src/features/connection/offline-screen.tsx`: lucide `WifiOff` icon (24 px, slate) with the heading and body.
 
 **Phase 4 — Verification** (section 8)
@@ -163,25 +160,22 @@ Error messages live in `src/lib/errors.ts` (Tech.md §5.3):
 ## 8. Verification plan
 
 1. **Static:** `pnpm typecheck` and `pnpm lint` from the root, with the actual output pasted. Start the dev server once first so Expo Router regenerates `.expo/types` for the new routes.
-2. **Unit tests** (only when P-3 is done): `src/features/auth/gate.test.ts`, 4 tests for `resolveGate`: no session; non-technician role; deactivated or missing profile; temporary password vs ready. Run with `pnpm vitest run apps/mobile/src/features/auth/gate.test.ts`. The file is created only once Vitest resolves, otherwise `pnpm typecheck` fails.
+2. **Unit tests** (planned): `src/features/auth/gate.test.ts`, 4 tests for `resolveGate`: no session; non-technician role; deactivated or missing profile; temporary password vs ready. Run with `pnpm vitest run apps/mobile/src/features/auth/gate.test.ts`. This file does not exist in the repo, so `resolveGate` has no unit tests.
 3. **Throwaway script** `apps/mobile/scripts/verify.ts` (kept inside /mobile, deleted before the task closes), run with `pnpm tsx --env-file=apps/mobile/.env apps/mobile/scripts/verify.ts`. Credentials come from shell env vars and are never written to a file. Cases:
    - wrong password → `invalid_credentials`
    - manager sign-in → profile role `manager`
-   - once P-1 is done, temp technician sign-in → `must_change_password: true`
+   - temp technician sign-in → `must_change_password: true`
    - `change-password` with 7 characters → `invalid_input`
    - `change-password` with the temp password → `same_password`
 
-   The two `change-password` cases don't change data, and the successful change is left to manual QA.
-4. **Live DB evidence** through Supabase MCP after manual QA: `select id, role, full_name, must_change_password, deactivated_at from profiles where email = '<tech>'`, showing `must_change_password = false`.
-5. **Manual QA checklist:** one numbered click-through step per acceptance criterion in section 4, delivered in the end-of-task report.
+   The two `change-password` cases don't change data. The script does not run the successful change.
+4. **Live DB evidence** through Supabase MCP after a successful password change: `select id, role, full_name, must_change_password, deactivated_at from profiles where email = '<tech>'`, showing `must_change_password = false`.
 
 ## 9. Known limitations (expected)
 
-- The web copies of `errors.ts` and the tokens are not updated: web has no `errors.ts` yet, and web is outside the boundary (Tech.md §5.3 asks for both in one PR).
-- DB.md §9's password-change description differs from the deployed `change-password` Edge Function.
+- This task did not update the web copies of `errors.ts` and the tokens, because web is outside the boundary (Tech.md §5.3 asks for both in one PR). The web has its own `apps/web/src/lib/errors.ts`, and this task did not sync it with the mobile file.
 - The Change-password and offline layouts have no reference picture, so they follow the Sign-in style and are provisional.
 - Sign out does not unregister a push token, because push does not exist yet.
-- Technician-path criteria (8–11) cannot be shown on camera until P-1 is done.
 
 
 ## 10. Files
@@ -190,53 +184,11 @@ Error messages live in `src/lib/errors.ts` (Tech.md §5.3):
   - Config: `tailwind.config.js`, `global.css`, `babel.config.js`, `metro.config.js`, `nativewind-env.d.ts`, `components.json`
   - `src/lib/`: `utils.ts`, `large-secure-store.ts`, `query-client.ts`, `errors.ts`, `forms.ts`
   - `src/components/ui/*` (generated by RNR)
-  - `src/features/auth/`: `gate.ts`, `gate.test.ts`, `auth-provider.tsx`, `schemas.ts`, `icon-input.tsx`, `forgot-password-dialog.tsx`
+  - `src/features/auth/`: `gate.ts`, `auth-provider.tsx`, `schemas.ts`, `icon-input.tsx`, `forgot-password-dialog.tsx`
   - `src/features/connection/offline-screen.tsx`
-  - Logo: `assets/images/logo.svg`, `src/components/logo.tsx` (shown on Sign-in, Change-password, loading, offline and main placeholder). Regenerated: `icon.png`, `android-icon-*.png`, `splash-icon.png`; `app.config.ts` splash and adaptive-icon background set to `#F8FAFC`.
-  - Routes: `app/(auth)/_layout.tsx`, `app/(auth)/sign-in.tsx`, `app/change-password.tsx`, `app/(main)/_layout.tsx`, `app/(main)/index.tsx`
+  - Logo: `assets/images/logo.png` (first `logo.svg`), `src/components/logo.tsx` (shown on Sign-in, Change-password, loading, offline and main placeholder). Regenerated: `icon.png`, `android-icon-*.png`, `splash-icon.png`; `app.config.ts` splash and adaptive-icon background set to `#F8FAFC`.
+  - Routes: `app/(auth)/_layout.tsx`, `app/(auth)/sign-in.tsx`, `app/change-password.tsx`, `app/(main)/_layout.tsx`, `app/(main)/index.tsx` (replaced by `(main)/(tabs)/home.tsx` in 002)
   - Throwaway: `scripts/verify.ts` (deleted before the task closes)
 - **Modified:** `app/_layout.tsx`, `src/lib/supabase.ts`, `app.config.ts`, `package.json`
-- **Deleted:** `app/index.tsx`
+- **Deleted:** `app/index.tsx` (the connection-test screen; a new `app/index.tsx` was added later and only redirects to the screen the session gate picks)
 - **Reused as is:** `src/lib/database.types.ts` (profiles types), the deployed `change-password` Edge Function, the `profiles_select` RLS policy, and the token values in `apps/web/src/app/globals.css` (read only).
-
-## Manual QA
-
-Review date 2026-11-10. No criterion FAILed. Only criterion 15 could be verified without a device. The rest need a human on the Android build.
-
-**Evidence**
-- `pnpm typecheck` ran clean: `apps/mobile typecheck: Done`, `apps/web typecheck: Done`.
-- `pnpm lint` ran clean: `apps/mobile lint: Done`, `apps/web lint: Done`.
-- Supabase MCP: `profiles_select` allows `id = auth.uid()`, so a user can read their own row even with a temporary password. The `change-password` Edge Function is ACTIVE (v2, verify_jwt true).
-- Supabase MCP profile rows:
-  - Rene Jurcek: manager, `deactivated_at` set.
-  - Jaka Sitijanor and Erik Cojz: active managers, `must_change_password = false`.
-  - Five technicians (Tomaž Horvat, Marko Novak, Andrej Zupan, Aleš Vidmar, Simon Golob): all `must_change_password = true`.
-
-
-**Steps**
-6. Sign in as an active manager (for example Jaka Sitijanor). Expected: the app returns to Sign-in at once and shows "This app is for technicians. Managers and administrators use the Workdeck web app." The home screen is never shown.
-7. Sign in as the deactivated manager (Rene Jurcek). Expected: "This account has been deactivated. Contact your manager." The app stays on Sign-in.
-
-9. On Change-password, try these:
-   - 7 characters → "Use at least 8 characters."
-   - 73 characters → "Use 72 characters or fewer."
-   - Valid password, different confirmation → "Passwords don't match."
-   - The temporary password again → "Choose a password that's different from your temporary password."
-   - A valid new password, matching confirmation → "You're signed in" placeholder.
-
-   Then run `select id, role, full_name, must_change_password, deactivated_at from profiles where email = '<tech>'` via Supabase MCP. Expected: `must_change_password = false`.
-12. Turn on airplane mode on Sign-in, then on the placeholder. Expected: full-screen "No internet connection" with the body text, covering the screen. Turn airplane mode off. Expected: the message disappears and the previous screen returns without a restart.
-13. Type `čćšžđ` in the Email field. Expected: all five characters render in Inter, with no fallback boxes or font change.
-14. Tap Email, then Password, with the keyboard open on a small screen. Expected: the focused field and the Sign in button stay visible. Press Next on Email → focus moves to Password. Press Done on Password → the form submits.
-
-## Review notes (not criteria failures)
-
-Uncertainties and deviations, kept separate from confirmed defects. None changes a verdict above.
-
-- **Spec deviation, steps 5 and 14, §10:** `app/index.tsx` still exists as a `<Redirect>`, and the main route is `app/(main)/home.tsx`, not `app/(main)/index.tsx`. The spec says to delete `app/index.tsx`. Behavior is unconfirmed on device, so steps 1, 6 and 11 cover it.
-- **Uncertain, not verified:** `signOut()` in `auth-provider.tsx` relies on `supabase.auth.signOut()` clearing the local session. If that call fails with a network or 5xx error, supabase-js may keep the local session. The gate-triggered sign-out for a manager or deactivated account runs only once per reason (the effect does not re-fire), so the user could stay on the loading spinner. I did not reproduce it. Using `{ scope: 'local' }` would avoid the question.
-- **Not verified:** the gate unit test (`gate.test.ts`) and `scripts/verify.ts` do not exist, because `vitest` and `tsx` are not installed (P-3). `resolveGate` is therefore untested by a unit test.
-- **Minor:** `@rn-primitives/portal` is imported in `app/_layout.tsx` but is not a declared dependency in `apps/mobile/package.json`. It resolves only because it is hoisted via `@rn-primitives/alert-dialog`. Hardcoded hex values (`#2563EB`, `#FFFFFF`) are used for spinners instead of tokens (AC-19).
-
-## Change 2026-11-10: logo
-Logo mark added everywhere (D-6, AC 1, section 5 and section 10 updated). `pnpm typecheck` and `pnpm lint` ran clean after the change (`apps/mobile typecheck: Done`, `apps/mobile lint: Done`). Not verified: how it looks on a device, the new app icon and splash (native rebuild needed), and how closely the traced shapes match the original logo.
